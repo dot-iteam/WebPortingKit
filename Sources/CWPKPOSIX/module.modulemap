@@ -1,0 +1,4 @@
+module CWPKPOSIX [system] {
+    header "POSIX.h"
+    export *
+}

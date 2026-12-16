@@ -1,0 +1,6 @@
+# Reproduced without WPK in Tools/SanitizerProbes/LiveObject.swift.
+# Swift's encoded side-table reference is not visible to LeakSanitizer.
+leak:swift::RefCounts<swift::RefCountBitsT<(swift::RefCountInlinedness)1>>::formWeakReference()
+# Reproduced without WPK in Tools/SanitizerProbes/URLSession.swift.
+# Scope to URL setup in the test client's FoundationNetworking, not all libcurl allocations.
+leak:s20FoundationNetworking11_EasyHandleC3set3url

@@ -1,0 +1,10 @@
+module CWPKWindows [system] {
+    header "WPKWindows.h"
+    export *
+
+    link "ws2_32"
+    link "secur32"
+    link "crypt32"
+    link "ncrypt"
+    link "bcrypt"
+}

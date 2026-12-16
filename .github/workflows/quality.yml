@@ -1,0 +1,129 @@
+name: Native transport quality
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    env:
+      WPK_LINUX_IMAGE: wpk-ci:6.4.2
+      WPK_LINUX_VOLUME: wpk-ci-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify report gates
+        run: |
+          python3 Scripts/test-coverage-report.py
+          python3 Scripts/test-h2spec-report.py
+      - name: Build pinned validation toolchain
+        run: |
+          mkdir -p ci-results
+          docker build -f Scripts/LinuxValidation.Dockerfile -t "$WPK_LINUX_IMAGE" .
+      - name: Build and run the Embedded Swift consumer
+        run: |
+          for configuration in debug release; do
+            Scripts/validate-embedded-linux.sh "$configuration" 2>&1 | tee "ci-results/embedded-$configuration.log"
+          done
+      - name: Run the same consumer in standard Swift
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --workdir /input/Tools/HTTP1Smoke "$WPK_LINUX_IMAGE" \
+            swift run --scratch-path /tmp/build HTTP1Smoke 2>&1 | tee ci-results/shared-http1.log
+      - name: Debug, stress tests and coverage
+        run: WPK_COVERAGE=1 bash Scripts/validate-linux.sh debug 2>&1 | tee ci-results/debug.log
+      - name: Export complete function inventory
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount type=volume,source=wpk-ci-tests,target=/validation \
+            "$WPK_LINUX_IMAGE" python3 /input/Scripts/coverage-report.py \
+            --require-named-functions --label Linux-${{ matrix.arch }} --output /validation/coverage.md \
+            /validation/build/debug/codecov/WebPortingKit.json
+          docker run --rm --mount type=volume,source=wpk-ci-tests,target=/validation,readonly \
+            "$WPK_LINUX_IMAGE" cat /validation/coverage.md > ci-results/coverage.md
+      - name: Repeat concurrency and cancellation tests
+        run: |
+          docker run --rm --init --mount type=volume,source=wpk-ci-tests,target=/validation \
+            "$WPK_LINUX_IMAGE" bash -c 'cd /validation/source; bash Scripts/stress-native.sh 20 --scratch-path /validation/build --jobs 4' \
+            2>&1 | tee ci-results/stress.log
+      - name: Verify sanitizer baseline and real-leak detection
+        if: matrix.arch == 'aarch64'
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            "$WPK_LINUX_IMAGE" bash /input/Tools/SanitizerProbes/validate.sh \
+            2>&1 | tee ci-results/sanitizer-controls.log
+      - name: AddressSanitizer with documented toolchain baseline
+        if: matrix.arch == 'aarch64'
+        run: |
+          WPK_SANITIZER=address WPK_SANITIZER_BASELINE=1 WPK_LINUX_VOLUME=wpk-ci-asan \
+            bash Scripts/validate-linux.sh debug 2>&1 | tee ci-results/sanitizer-baseline.log
+      - name: Release tests
+        run: bash Scripts/validate-linux.sh release 2>&1 | tee ci-results/release.log
+      - name: Coverage-guided parser fuzzing with AddressSanitizer
+        if: matrix.arch == 'aarch64'
+        run: |
+          docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount type=volume,source=wpk-ci-fuzz,target=/validation \
+            -e WPK_FUZZ_OUTPUT=/validation/fuzz -e WPK_FUZZ_SECONDS=120 \
+            "$WPK_LINUX_IMAGE" bash /input/Scripts/fuzz-protocol.sh 2>&1 | tee ci-results/fuzz.log
+      - name: Install matching Static Linux SDK
+        run: |
+          docker run --rm --mount type=volume,source=wpk-ci-sdks,target=/root/.swiftpm/swift-sdks \
+            "$WPK_LINUX_IMAGE" swift sdk install \
+            https://download.swift.org/swift-6.4.2-release/static-sdk/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
+            --checksum 3786b179936d9cc9e266dd506bd1654176358d7b25288e243359f4d17cc4dc5a
+      - name: Build musl OpenSSL
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount type=volume,source=wpk-ci-linking,target=/validation \
+            --mount type=volume,source=wpk-ci-sdks,target=/root/.swiftpm/swift-sdks \
+            -e WPK_ARCH=${{ matrix.arch }} \
+            -e WPK_MUSL_SYSROOT=/root/.swiftpm/swift-sdks/swift-6.4.2-RELEASE_static-linux-0.1.0.artifactbundle/swift-6.4.2-RELEASE_static-linux-0.1.0/swift-linux-musl/musl-1.2.5.sdk/${{ matrix.arch }} \
+            "$WPK_LINUX_IMAGE" bash /input/Scripts/build-musl-openssl.sh 2>&1 | tee ci-results/openssl.log
+      - name: Check both ELF linking modes and TLS protocols
+        run: |
+          for mode in glibc musl; do
+            docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
+              --mount type=volume,source=wpk-ci-linking,target=/validation \
+              --mount type=volume,source=wpk-ci-sdks,target=/root/.swiftpm/swift-sdks \
+              -e WPK_SWIFT_SDK=${{ matrix.arch }}-swift-linux-musl \
+              "$WPK_LINUX_IMAGE" bash /input/Scripts/validate-linux-linking.sh "$mode" \
+              2>&1 | tee "ci-results/linking-$mode.log"
+          done
+      - name: Strict h2spec without exceptions
+        if: matrix.arch == 'x86_64'
+        run: |
+          docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --mount type=volume,source=wpk-ci-linking,target=/validation \
+            -e WPK_CONFORMANCE_OUTPUT=/validation/conformance \
+            "$WPK_LINUX_IMAGE" bash /input/Scripts/conformance-http2.sh \
+            /validation/linking-glibc/release/LinuxSmoke 2>&1 | tee ci-results/conformance.log
+      - name: Export protocol evidence even on failure
+        if: always()
+        run: |
+          if [[ '${{ matrix.arch }}' == aarch64 ]]; then
+            docker run --rm --mount type=volume,source=wpk-ci-fuzz,target=/validation,readonly \
+              "$WPK_LINUX_IMAGE" tar -C /validation -cf - fuzz > ci-results/fuzz-corpus.tar
+          else
+            docker run --rm --mount type=volume,source=wpk-ci-linking,target=/validation,readonly \
+              "$WPK_LINUX_IMAGE" tar -C /validation -cf - conformance > ci-results/conformance.tar
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-${{ matrix.arch }}
+          path: ci-results/

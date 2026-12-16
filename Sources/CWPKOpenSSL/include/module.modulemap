@@ -1,0 +1,7 @@
+module CWPKOpenSSL {
+    header "WPKOpenSSL.h"
+    export *
+
+    link "ssl"
+    link "crypto"
+}
