@@ -42,7 +42,7 @@ public func parseFormURLValues(_ string: String) -> [String: [String]] {
     parseValidFormURLValues(string) ?? [:]
 }
 
-private func parseValidFormURLValues(_ string: String) -> [String: [String]]? {
+func parseValidFormURLValues(_ string: String) -> [String: [String]]? {
     var values = [String: [String]]()
     let entries = string.split(separator: "&", omittingEmptySubsequences: false)
 

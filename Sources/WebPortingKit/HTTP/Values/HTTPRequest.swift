@@ -9,6 +9,9 @@ public struct HTTPRequest: Sendable {
     /// The request URL parsed from the request target.
     public let url: URL
 
+    /// The original percent-encoded query, excluding the question mark.
+    public let query: String?
+
     /// The protocol requested by HTTP/2 extended CONNECT, otherwise nil.
     public let connectionProtocol: String?
 
@@ -40,6 +43,7 @@ public struct HTTPRequest: Sendable {
                 bodyStream: HTTPBodyStream? = nil, connectionProtocol: String? = nil) {
         self.connectionProtocol = connectionProtocol
         self.url = url
+        self.query = url.query(percentEncoded: true)
         self.path = requestPath(url.path(percentEncoded: true)) ?? []
         self.method = method
         self.headers = headers

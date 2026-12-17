@@ -2,7 +2,19 @@
 
 Decode JSON, form-url-encoded bodies, and multipart form data into Swift `Decodable` models.
 
-Model decoding needs standard Swift. In either mode, collect a bounded body with `try await request.collectBody(upTo:)` and use `parseFormURLValues(_:)` for URL-encoded fields.
+`Codable` model decoding needs standard Swift. Raw forms and uploaded parts are available in both modes.
+
+```swift
+app.post("upload", maximumBodySize: 4096) { request in
+    guard let parts = try await request.multipartParts(upTo: 4096, maximumParts: 8),
+          let file = parts.first?.body else {
+        return HTTPResponse(status: .badRequest)
+    }
+    return file.http()
+}
+```
+
+Use `request.formFields(upTo:)` for URL-encoded fields. Use `request.decodeBody(upTo:using:)` when your own decoder needs an `HTTPBody` and the media type. Body limits and I/O errors propagate to your route.
 
 ## Overview
 

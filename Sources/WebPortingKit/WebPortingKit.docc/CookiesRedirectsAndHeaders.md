@@ -2,7 +2,7 @@
 
 Use helpers for common HTTP header workflows while keeping direct access to `HTTPHeaders`.
 
-String redirects and cookies work in both modes. Date-based expiry, Last-Modified and URL overloads require standard Swift.
+String redirects and cookies work in both modes. Use `.expiresAtUnixSeconds(1_900_000_000)` and `HTTPLastModified(unixSeconds:)` for portable dates. The Foundation Date and URL overloads require standard Swift.
 
 ## Cookies
 

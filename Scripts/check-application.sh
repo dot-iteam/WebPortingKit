@@ -13,8 +13,8 @@ done
 check() {
     local method=$1 path=$2 status=$3 expected=$4 payload=${5:-} line body
     exec 3<>/dev/tcp/127.0.0.1/18803
-    printf '%s /%s HTTP/1.1\r\nHost: localhost\r\nIf-None-Match: "v1"\r\nCookie: theme=dark\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s' \
-        "$method" "$path" "${6:-${#payload}}" "$payload" >&3
+    printf '%s /%s HTTP/1.1\r\nHost: localhost\r\nCookie: theme=dark\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s' \
+        "$method" "$path" "${7:-}" "${6:-${#payload}}" "$payload" >&3
     IFS= read -r -t 5 line <&3
     if [[ "$line" != "HTTP/1.1 $status "* ]]; then
         echo "$method /$path expected $status, received $line" >&2
@@ -44,9 +44,16 @@ check DELETE state 204 ''
 check POST events/id 200 '{"accepted":true}'
 check PUT events/id 202 ''
 check DELETE events/id 204 ''
-check GET cached 304 ''
+check GET cached 304 '' '' 0 $'If-None-Match: "v1"\r\n'
 check GET redirect 302 ''
 check POST form 200 '{"name":"A+B C"}' 'name=A%2BB+C'
+
+check GET raw 200 shared
+check POST raw-endpoint 200 payload payload
+check GET resource 200 asset
+check GET stamp 200 stamp
+check GET stamp 304 '' '' 0 $'If-Modified-Since: Tue, 14 Nov 2023 22:13:20 GMT\r\n'
+check POST parts 200 value $'--w\r\nContent-Disposition: form-data; name="f"\r\n\r\nvalue\r\n--w--\r\n' '' $'Content-Type: multipart/form-data; boundary=w\r\n'
 
 # Stalled clients must expire while an unrelated application request succeeds.
 exec 4<>/dev/tcp/127.0.0.1/18803

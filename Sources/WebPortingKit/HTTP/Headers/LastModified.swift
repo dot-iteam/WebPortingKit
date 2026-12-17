@@ -1,4 +1,3 @@
-#if !hasFeature(Embedded)
 //
 //  LastModified.swift
 //  WebPortingKit
@@ -6,28 +5,51 @@
 //  Created by Dot iTeam on 2026-06-13.
 //
 
+#if !hasFeature(Embedded)
 import Foundation
+#endif
 
 /// A `Last-Modified` header value rounded to HTTP-date precision.
 ///
 /// HTTP dates do not carry fractional seconds. The stored date is rounded down to
 /// whole seconds so comparison and serialization match the value sent on the wire.
 public struct HTTPLastModified: Sendable, Hashable {
+    /// Whole Unix seconds, when representable.
+    #if hasFeature(Embedded)
+    private let seconds: Int64
+    public var unixSeconds: Int64? { seconds }
+    #else
+    public var unixSeconds: Int64? { Int64(exactly: date.timeIntervalSince1970) }
+
     /// The modification date rounded down to whole seconds.
     public let date: Date
 
-    /// Creates a last-modified value from `date`.
-    ///
-    /// - Parameter date: The resource modification date.
+    /// Creates a last-modified value by rounding down to a whole second.
     public init(_ date: Date) {
         self.date = date.roundedDownToHTTPDate
+    }
+    #endif
+
+    /// Creates a validator from an HTTP-date timestamp supported on every platform.
+    public init?(unixSeconds: Int64) {
+        guard HTTPDate.string(unixSeconds: unixSeconds) != nil else { return nil }
+        #if hasFeature(Embedded)
+        self.seconds = unixSeconds
+        #else
+        self.date = Date(timeIntervalSince1970: Double(unixSeconds))
+        #endif
     }
 
     /// The RFC 1123 HTTP-date string used in a `Last-Modified` header.
     public var headerValue: String {
+        #if hasFeature(Embedded)
+        unixSeconds.flatMap(HTTPDate.string(unixSeconds:)) ?? ""
+        #else
         httpDateString(from: date)
+        #endif
     }
 
+    #if !hasFeature(Embedded)
     /// Creates a last-modified validator, rounding `date` down to whole seconds.
     ///
     /// A factory alternative to ``init(_:)``.
@@ -37,6 +59,7 @@ public struct HTTPLastModified: Sendable, Hashable {
     public static func from(date: Date) -> HTTPLastModified {
         .init(date)
     }
+    #endif
 }
 
 extension HTTPHeaders {
@@ -47,6 +70,12 @@ extension HTTPHeaders {
         self.add(name: "last-modified", value: lastModified.headerValue)
     }
 
+    /// A valid IMF-fixdate request validator as whole Unix seconds.
+    public var ifModifiedSinceUnixSeconds: Int64? {
+        first(name: "if-modified-since").flatMap(HTTPDate.unixSeconds(from:))
+    }
+
+    #if !hasFeature(Embedded)
     /// The parsed `If-Modified-Since` request header, if present and valid.
     public var ifModifiedSince: Date? {
         guard let value = self.first(name: "if-modified-since") else {
@@ -54,8 +83,10 @@ extension HTTPHeaders {
         }
         return httpDate(from: value)
     }
+    #endif
 }
 
+#if !hasFeature(Embedded)
 /// Returns whether `request` can be answered with `304 Not Modified` for `lastModified`.
 ///
 /// - Parameters:

@@ -4,6 +4,16 @@ import Testing
 
 @Suite("Application protocol boundaries")
 struct ProtocolBoundaryTests {
+    @Test func customRouterUsesTheServerBodyLimitByDefault() {
+        struct Router: HTTPRoutingHandler {
+            func routeWithDecision(context: inout HTTPContext) async throws -> HTTPRoutingDecision {
+                .respond
+            }
+        }
+        let exchange = HTTPExchange(app: HTTPApplication(handler: Router()), maximumBodySize: 128)
+        #expect(exchange.bodyLimit(for: HTTPRequestHead(method: .POST, uri: "/")) == 128)
+    }
+
     @Test func routingPolicyAndLimitsDecodeTheSamePath() async throws {
         let target = "//Us%65rs/a%2Fb%3Fc+%2B?q=ignored"
         let head = HTTPRequestHead(method: .GET, uri: target)

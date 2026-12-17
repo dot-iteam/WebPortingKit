@@ -88,6 +88,8 @@ app.get("me") { request in
 }
 ```
 
+When several values use the same Swift type, use named keys such as `RequestContextKey<String>("session.user")` with `set(_:for:)` and `get(_:)`. Named keys work in either Swift mode.
+
 ## Body Limits
 
 Set an application-wide limit on the router, and narrower limits on routes that accept small payloads. The effective limit is the smaller of the two.

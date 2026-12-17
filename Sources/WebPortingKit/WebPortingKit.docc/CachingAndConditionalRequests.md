@@ -2,7 +2,13 @@
 
 Attach `Last-Modified`, `ETag`, and `Cache-Control` headers, then answer fresh requests with `304 Not Modified`.
 
-Both modes support explicit ETags, Cache-Control and If-None-Match. Date-based validators and Data-based generation require standard Swift.
+Use explicit or generated ETags, Cache-Control, and whole Unix-second validators in either mode. Foundation `Date` overloads remain available in standard Swift.
+
+```swift
+let validators = HTTPCacheValidators(
+    lastModified: HTTPLastModified(unixSeconds: 1_700_000_000)
+)
+```
 
 ## Overview
 

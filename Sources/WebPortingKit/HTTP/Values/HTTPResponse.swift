@@ -53,6 +53,17 @@ public struct HTTPResponse: Sendable {
         self.trailers = nil
     }
 
+    /// Creates a response with a buffered byte array. An empty array is an empty body.
+    public init(status: HTTPResponseStatus = .ok, headers: HTTPHeaders = .init(), bytes: [UInt8]?) {
+        self.init(status: status, headers: headers, body: bytes.map { HTTPBody(bytes: $0) })
+    }
+
+    /// Buffered bytes. Use `collectBytes(upTo:)` to read a streamed body.
+    public var bytes: [UInt8]? {
+        get { body?.bytes }
+        set { body = newValue.map { HTTPBody(bytes: $0) } }
+    }
+
     #if !hasFeature(Embedded)
     public init(status: HTTPResponseStatus = .ok, headers: HTTPHeaders = .init(), stream: HTTPBodyStream) {
         self.init(status: status, headers: headers)

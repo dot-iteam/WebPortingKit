@@ -17,6 +17,8 @@ public struct HTTPBody: Sendable, Equatable {
     public init() { storage = Storage() }
     public init(string: String) { storage = Storage(string.utf8) }
     public init<Bytes: Sequence>(bytes: Bytes) where Bytes.Element == UInt8 { storage = Storage(bytes) }
+    /// Returns a byte array with zero-based indices.
+    public var bytes: [UInt8] { Array(storage) }
     public var count: Int { storage.count }
     public var isEmpty: Bool { storage.isEmpty }
     public var readableBytes: Int { storage.count }

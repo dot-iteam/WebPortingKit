@@ -31,6 +31,9 @@ public enum CookieOption {
     case expires(Date)
     #endif
 
+    /// The `Expires` attribute from whole Unix seconds.
+    case expiresAtUnixSeconds(Int64)
+
     /// The `HttpOnly` attribute.
     case httpOnly
 
@@ -158,6 +161,9 @@ private func serializedCookieOption(_ option: CookieOption) -> String? {
     case .expires(let value):
         return "; Expires=\(httpDateString(from: value))"
     #endif
+    case .expiresAtUnixSeconds(let seconds):
+        guard let date = HTTPDate.string(unixSeconds: seconds) else { return nil }
+        return "; Expires=\(date)"
     case .httpOnly:
         return "; HttpOnly"
     case .maxAge(let value):

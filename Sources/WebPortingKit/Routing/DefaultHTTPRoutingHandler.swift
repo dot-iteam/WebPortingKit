@@ -146,6 +146,26 @@ public struct DefaultHTTPRoutingHandler : HTTPRoutingHandler {
         self.method(method: method, path: path, maximumBodySize: maximumBodySize, route: HTTPRequestHandlerRouterClosureWrapper(closure: route))
     }
 
+    /// Registers an exact route using a body-returning closure.
+    public mutating func method(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        self.method(
+            method: method,
+            path: path,
+            maximumBodySize: maximumBodySize,
+            route: HTTPRequestHandlerBodyRouteClosureWrapper(closure: route)
+        )
+    }
+
+    /// Registers an exact route using a byte-array-returning closure.
+    public mutating func method(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        self.method(
+            method: method,
+            path: path,
+            maximumBodySize: maximumBodySize,
+            route: HTTPRequestHandlerBytesRouteClosureWrapper(closure: route)
+        )
+    }
+
     #if !hasFeature(Embedded)
     /// Registers an exact route using a data-returning closure.
     public mutating func method(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -179,6 +199,26 @@ public struct DefaultHTTPRoutingHandler : HTTPRoutingHandler {
     /// Registers a prefix route using a response-returning closure.
     public mutating func matchMethod(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
         self.matchMethod(method: method, path: path, maximumBodySize: maximumBodySize, route: HTTPRequestHandlerRouterClosureWrapper(closure: route))
+    }
+
+    /// Registers a prefix route using a body-returning closure.
+    public mutating func matchMethod(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        self.matchMethod(
+            method: method,
+            path: path,
+            maximumBodySize: maximumBodySize,
+            route: HTTPRequestHandlerBodyRouteClosureWrapper(closure: route)
+        )
+    }
+
+    /// Registers a prefix route using a byte-array-returning closure.
+    public mutating func matchMethod(method: HTTPMethod, path: [String], maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        self.matchMethod(
+            method: method,
+            path: path,
+            maximumBodySize: maximumBodySize,
+            route: HTTPRequestHandlerBytesRouteClosureWrapper(closure: route)
+        )
     }
 
     #if !hasFeature(Embedded)
@@ -245,6 +285,16 @@ public struct DefaultHTTPRoutingHandler : HTTPRoutingHandler {
     /// Registers a response-returning closure for unmatched requests.
     public mutating func notFound(_ route: @escaping HTTPRequestHandlerRouterClosure) {
         self.notFound = HTTPRequestHandlerRouterClosureWrapper(closure: route)
+    }
+
+    /// Registers a body-returning closure for unmatched requests.
+    public mutating func notFound(_ route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        self.notFound = HTTPRequestHandlerBodyRouteClosureWrapper(closure: route)
+    }
+
+    /// Registers a byte-array-returning closure for unmatched requests.
+    public mutating func notFound(_ route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        self.notFound = HTTPRequestHandlerBytesRouteClosureWrapper(closure: route)
     }
 
     #if !hasFeature(Embedded)

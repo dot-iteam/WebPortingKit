@@ -21,6 +21,10 @@ func decodeHTTPComponent(_ component: String, plusAsSpace: Bool) -> String? {
             output.append(plusAsSpace && byte == 43 ? 32 : byte)
         }
     }
+    return strictHTTPUTF8(output)
+}
+
+func strictHTTPUTF8<Bytes: Collection>(_ output: Bytes) -> String? where Bytes.Element == UInt8 {
     // Validate without Foundation's platform-specific removal of an initial BOM.
     let decoded = String(decoding: output, as: UTF8.self)
     return decoded.utf8.elementsEqual(output) ? decoded : nil

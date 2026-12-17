@@ -86,13 +86,20 @@ struct POSIXFinishTests {
         await server.finish() // Repeated shutdown is safe.
     }
 
-    @Test func silentPeerCannotKeepShutdownAlive() async throws {
+    @Test(.timeLimit(.minutes(1))) func silentPeerCannotKeepShutdownAlive() async throws {
         let (server, peer) = try pair()
-        defer { peer.close() }
-        let clock = ContinuousClock()
-        let start = clock.now
+        defer { server.close(); peer.close() }
+        // Keep the peer open. A watchdog releases the continuation if the
+        // drain deadline is missing, with headroom for instrumented CI runs.
+        let watchdog = Task {
+            do { try await Task.sleep(for: .seconds(15)) }
+            catch { return false }
+            server.close()
+            return true
+        }
         await server.finish()
-        #expect(start.duration(to: clock.now) < .seconds(2))
+        watchdog.cancel()
+        #expect(await watchdog.value == false)
         await #expect(throws: (any Error).self) { try await server.send(Data([1])) }
     }
 

@@ -12,6 +12,8 @@ done
 sources+=(Sources/WebPortingKit/HTTP/HTTP1/HTTP1ConnectionOption.swift
           Sources/WebPortingKit/HTTP/HTTP1/HTTP1RequestDecoder.swift
           Sources/WebPortingKit/HTTP/HTTP1/HTTP1RequestTarget.swift
+          Sources/WebPortingKit/HTTP/Values/PercentDecoding.swift
+          Sources/WebPortingKit/Routing/RequestPath.swift
           Sources/WebPortingKit/HTTP/HTTP2/HTTP2Frame.swift
           Sources/WebPortingKit/HTTP/HTTP2/HTTP2RequestFields.swift)
 swiftc -g -O -sanitize=fuzzer,address -parse-as-library "${sources[@]}" \

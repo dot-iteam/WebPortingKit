@@ -1,187 +1,194 @@
+import _Concurrency
 #if !hasFeature(Embedded)
-//
-//  EmbeddedStaticFiles.swift
-//  WebPortingKit
-//
-//  Created by Dot iTeam on 2026-06-13.
-//
-
 import Foundation
+#endif
 
 /// An in-memory or generated HTTP resource identified by a stable ID.
 public struct EmbeddedHTTPResource<ID: Hashable & Sendable>: Sendable {
-    /// Stable identity used for last-modified and generated-ETag metadata caches.
     public let id: ID
-
-    /// Closure that returns the resource bytes.
-    public let data: @Sendable () -> Data
-
-    /// The response `Content-Type` for the resource.
     public let mimeType: String
-
-    /// Optional ETag source for cache validation.
     public let eTag: HTTPETagSource?
+    public let body: @Sendable () -> HTTPBody
 
-    /// Creates an embedded resource with a data-producing closure.
-    ///
-    /// - Parameters:
-    ///   - id: Stable identity used for resource metadata.
-    ///   - mimeType: Response content type.
-    ///   - eTag: Optional ETag source.
-    ///   - data: Closure that returns the resource bytes.
-    public init(
-        id: ID,
-        mimeType: String,
-        eTag: HTTPETagSource? = nil,
-        data: @escaping @Sendable () -> Data
-    ) {
+    #if !hasFeature(Embedded)
+    @_disfavoredOverload
+    #endif
+    public init(id: ID, mimeType: String, eTag: HTTPETagSource? = nil, body: @escaping @Sendable () -> HTTPBody) {
         self.id = id
         self.mimeType = mimeType
         self.eTag = eTag
-        self.data = data
+        self.body = body
     }
 
-    /// Creates an embedded resource from a byte array.
-    ///
-    /// - Parameters:
-    ///   - id: Stable identity used for resource metadata.
-    ///   - mimeType: Response content type.
-    ///   - eTag: Optional ETag source.
-    ///   - bytes: Resource bytes copied into `Data` when served.
-    public init(
-        id: ID,
-        mimeType: String,
-        eTag: HTTPETagSource? = nil,
-        bytes: [UInt8]
-    ) {
-        self.init(id: id, mimeType: mimeType, eTag: eTag) {
-            Data(bytes)
-        }
+    public init(id: ID, mimeType: String, eTag: HTTPETagSource? = nil, bytes: [UInt8]) {
+        let body = HTTPBody(bytes: bytes)
+        self.init(id: id, mimeType: mimeType, eTag: eTag, body: { body })
     }
+
+    /// A closure that returns the resource bytes.
+    public var bytes: @Sendable () -> [UInt8] { { body().bytes } }
+
+    /// Creates a resource from a byte producer.
+    @_disfavoredOverload
+    public init(id: ID, mimeType: String, eTag: HTTPETagSource? = nil, bytes: @escaping @Sendable () -> [UInt8]) {
+        self.init(id: id, mimeType: mimeType, eTag: eTag, body: { HTTPBody(bytes: bytes()) })
+    }
+
+    #if !hasFeature(Embedded)
+    public var data: @Sendable () -> Data { { body().data } }
+
+    public init(id: ID, mimeType: String, eTag: HTTPETagSource? = nil, data: @escaping @Sendable () -> Data) {
+        self.init(id: id, mimeType: mimeType, eTag: eTag, body: { HTTPBody(data: data()) })
+    }
+    #endif
 }
 
-/// Actor-backed metadata cache for embedded resources.
-///
-/// The store assigns stable last-modified dates per resource ID and optionally caches
-/// generated ETags by resource ID and generator name.
+/// Actor-backed metadata cache. Use IDs from a finite, application-owned resource set.
 public actor EmbeddedResourceMetadataStore {
-    /// Shared metadata store for embedded resource helpers.
     public static let shared = EmbeddedResourceMetadataStore()
 
-    private var lastModifiedDates: [AnyHashable: Date] = [:]
-    private var generatedETags: [EmbeddedResourceGeneratedETagCacheKey: HTTPETag] = [:]
+    private struct Entry {
+        var generatedETags: [String: HTTPETag] = [:]
+        #if !hasFeature(Embedded)
+        let lastModified = Date()
+        #endif
+    }
 
-    /// Creates an empty metadata store.
+    // A bucket is only accessed under this actor's isolation. Using the ID type
+    // as the outer key also prevents values of different types from colliding.
+    private final class Bucket<ID: Hashable>: @unchecked Sendable {
+        var entries: [ID: Entry] = [:]
+    }
+
+    private var buckets: [ObjectIdentifier: any Sendable] = [:]
+
     public init() {}
 
-    /// Returns metadata for an embedded resource.
-    ///
-    /// - Parameters:
-    ///   - resourceID: Stable resource identity.
-    ///   - data: Closure used when a generated ETag needs resource bytes.
-    ///   - eTag: Optional ETag source.
-    public func metadata<ID: Hashable & Sendable>(
-        for resourceID: ID,
-        data: @Sendable () -> Data,
-        eTag: HTTPETagSource?
+    #if !hasFeature(Embedded)
+    @_disfavoredOverload
+    #endif
+    public final func metadata<ID: Hashable & Sendable>(
+        for resourceID: ID, body: @Sendable () -> HTTPBody, eTag: HTTPETagSource?
     ) -> EmbeddedResourceMetadata {
-        let resourceKey = AnyHashable(resourceID)
-        let lastModified = lastModifiedDate(for: resourceKey)
+        resolve(for: resourceID, body: body, eTag: eTag).metadata
+    }
 
-        guard let eTag else {
-            return EmbeddedResourceMetadata(lastModified: lastModified, eTag: nil)
+    fileprivate final func resolve<ID: Hashable & Sendable>(
+        for resourceID: ID, body: @Sendable () -> HTTPBody, eTag: HTTPETagSource?
+    ) -> (metadata: EmbeddedResourceMetadata, loadedBody: HTTPBody?) {
+        let key = ObjectIdentifier(ID.self)
+        let bucket: Bucket<ID>
+        if let existing = buckets[key] as? Bucket<ID> {
+            bucket = existing
+        } else {
+            bucket = Bucket<ID>()
+            buckets[key] = bucket
         }
-
+        var entry = bucket.entries[resourceID] ?? Entry()
+        let tag: HTTPETag?
+        var loadedBody: HTTPBody?
         switch eTag {
-        case .constant(let value):
-            return EmbeddedResourceMetadata(lastModified: lastModified, eTag: value)
-        case .generated:
-            guard eTag.shouldCacheGeneratedValue else {
-                return EmbeddedResourceMetadata(lastModified: lastModified, eTag: eTag.eTag(for: data()))
+        case nil: tag = nil
+        case .constant(let value): tag = value
+        case .generated(let generation):
+            if generation.cache, let cached = entry.generatedETags[generation.name] {
+                tag = cached
+            } else {
+                let loaded = body()
+                let generated = generation.eTag(for: loaded)
+                loadedBody = loaded
+                tag = generated
+                if generation.cache { entry.generatedETags[generation.name] = generated }
             }
-
-            guard let cacheIdentity = eTag.cacheIdentity else {
-                return EmbeddedResourceMetadata(lastModified: lastModified, eTag: eTag.eTag(for: data()))
-            }
-            let eTagKey = EmbeddedResourceGeneratedETagCacheKey(
-                resourceID: resourceKey,
-                eTagGenerationName: cacheIdentity
-            )
-            if let eTag = generatedETags[eTagKey] {
-                return EmbeddedResourceMetadata(lastModified: lastModified, eTag: eTag)
-            }
-
-            let generatedETag = eTag.eTag(for: data())
-            generatedETags[eTagKey] = generatedETag
-            return EmbeddedResourceMetadata(lastModified: lastModified, eTag: generatedETag)
         }
+        bucket.entries[resourceID] = entry
+        #if hasFeature(Embedded)
+        return (EmbeddedResourceMetadata(eTag: tag), loadedBody)
+        #else
+        return (EmbeddedResourceMetadata(lastModified: entry.lastModified, eTag: tag), loadedBody)
+        #endif
     }
 
-    private func lastModifiedDate(for resourceID: AnyHashable) -> Date {
-        if let date = lastModifiedDates[resourceID] {
-            return date
-        }
-
-        let date = Date()
-        lastModifiedDates[resourceID] = date
-        return date
+    /// Returns cache metadata for a byte-producing resource.
+    @_disfavoredOverload
+    public final func metadata<ID: Hashable & Sendable>(
+        for resourceID: ID, bytes: @Sendable () -> [UInt8], eTag: HTTPETagSource?
+    ) -> EmbeddedResourceMetadata {
+        metadata(for: resourceID, body: { HTTPBody(bytes: bytes()) }, eTag: eTag)
     }
+
+    #if !hasFeature(Embedded)
+    public final func metadata<ID: Hashable & Sendable>(
+        for resourceID: ID, data: @Sendable () -> Data, eTag: HTTPETagSource?
+    ) -> EmbeddedResourceMetadata {
+        metadata(for: resourceID, body: { HTTPBody(data: data()) }, eTag: eTag)
+    }
+    #endif
 }
 
-private struct EmbeddedResourceGeneratedETagCacheKey: Hashable {
-    let resourceID: AnyHashable
-    let eTagGenerationName: String
-}
-
-/// Cached metadata for an embedded resource response.
+/// Cached metadata for an in-memory resource.
 public struct EmbeddedResourceMetadata: Sendable {
-    /// Stable last-modified date for the resource ID.
+    #if !hasFeature(Embedded)
     public let lastModified: Date
-
-    /// Optional ETag for the resource.
+    #endif
     public let eTag: HTTPETag?
 }
 
-/// Serves an ``EmbeddedHTTPResource`` as an HTTP response.
-///
-/// The response includes cache validation headers and returns `304 Not Modified` when
-/// request validators are fresh.
-///
-/// - Parameters:
-///   - request: The incoming request.
-///   - resource: The embedded resource to serve.
-///   - metadataStore: Store used for last-modified and generated-ETag metadata.
-///   - cacheControl: Optional `Cache-Control` header value.
+/// Serves an in-memory resource, including cache validation and conditional responses.
 public func embeddedResource<ID: Hashable & Sendable>(
     request: HTTPRequest,
     resource: EmbeddedHTTPResource<ID>,
     metadataStore: EmbeddedResourceMetadataStore = .shared,
     cacheControl: String? = "public, max-age=0, must-revalidate"
 ) async -> HTTPResponse {
-    await embeddedResource(
-        request: request,
-        id: resource.id,
-        mimeType: resource.mimeType,
-        data: resource.data,
-        metadataStore: metadataStore,
-        cacheControl: cacheControl,
-        eTag: resource.eTag
-    )
+    await embeddedResource(request: request, id: resource.id, mimeType: resource.mimeType,
+                           body: resource.body, metadataStore: metadataStore,
+                           cacheControl: cacheControl, eTag: resource.eTag)
 }
 
-/// Serves embedded bytes as an HTTP response.
-///
-/// Use this overload when the resource is represented directly by an ID, MIME type,
-/// and data closure rather than an ``EmbeddedHTTPResource`` value.
-///
-/// - Parameters:
-///   - request: The incoming request.
-///   - id: Stable resource identity.
-///   - mimeType: Response content type.
-///   - data: Closure that returns resource bytes.
-///   - metadataStore: Store used for last-modified and generated-ETag metadata.
-///   - cacheControl: Optional `Cache-Control` header value.
-///   - eTag: Optional ETag source.
+/// Serves a buffered resource from a closure.
+#if !hasFeature(Embedded)
+@_disfavoredOverload
+#endif
+public func embeddedResource<ID: Hashable & Sendable>(
+    request: HTTPRequest,
+    id: ID,
+    mimeType: String,
+    body: @escaping @Sendable () -> HTTPBody,
+    metadataStore: EmbeddedResourceMetadataStore = .shared,
+    cacheControl: String? = "public, max-age=0, must-revalidate",
+    eTag: HTTPETagSource? = nil
+) async -> HTTPResponse {
+    let (metadata, loadedBody) = await metadataStore.resolve(for: id, body: body, eTag: eTag)
+    #if hasFeature(Embedded)
+    let validators = HTTPCacheValidators(eTag: metadata.eTag)
+    #else
+    let validators = HTTPCacheValidators(lastModified: HTTPLastModified(metadata.lastModified), eTag: metadata.eTag)
+    #endif
+    let headers = httpCacheHeaders(validators: validators, cacheControl: cacheControl)
+    if isNotModified(request: request, validators: validators) {
+        return HTTPResponse(status: .notModified, headers: headers)
+    }
+    return httpContent(type: mimeType, headers: headers, body: { loadedBody ?? body() })
+}
+
+/// Serves a resource from a byte producer.
+public func embeddedResource<ID: Hashable & Sendable>(
+    request: HTTPRequest,
+    id: ID,
+    mimeType: String,
+    bytes: @escaping @Sendable () -> [UInt8],
+    metadataStore: EmbeddedResourceMetadataStore = .shared,
+    cacheControl: String? = "public, max-age=0, must-revalidate",
+    eTag: HTTPETagSource? = nil
+) async -> HTTPResponse {
+    await embeddedResource(request: request, id: id, mimeType: mimeType,
+                           body: { HTTPBody(bytes: bytes()) }, metadataStore: metadataStore,
+                           cacheControl: cacheControl, eTag: eTag)
+}
+
+#if !hasFeature(Embedded)
+/// Serves an in-memory resource using a Foundation data producer.
 public func embeddedResource<ID: Hashable & Sendable>(
     request: HTTPRequest,
     id: ID,
@@ -191,16 +198,8 @@ public func embeddedResource<ID: Hashable & Sendable>(
     cacheControl: String? = "public, max-age=0, must-revalidate",
     eTag: HTTPETagSource? = nil
 ) async -> HTTPResponse {
-    let metadata = await metadataStore.metadata(for: id, data: data, eTag: eTag)
-    let validators = HTTPCacheValidators(lastModified: HTTPLastModified(metadata.lastModified), eTag: metadata.eTag)
-    let headers = httpCacheHeaders(validators: validators, cacheControl: cacheControl)
-
-    if isNotModified(request: request, validators: validators) {
-        return HTTPResponse(status: .notModified, headers: headers)
-    }
-
-    var response = data().http(type: mimeType)
-    response.headers.add(contentsOf: headers)
-    return response
+    await embeddedResource(request: request, id: id, mimeType: mimeType,
+                           body: { HTTPBody(data: data()) }, metadataStore: metadataStore,
+                           cacheControl: cacheControl, eTag: eTag)
 }
 #endif

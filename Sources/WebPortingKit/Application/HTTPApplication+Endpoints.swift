@@ -9,6 +9,15 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         }
     }
 
+    /// Registers an exact endpoint that responds with raw bytes.
+    public mutating func endpoint(_ path: String, method: HTTPMethod? = nil,
+                                  maximumBodySize: Int? = nil,
+                                  handle: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        endpoint(path, method: method, maximumBodySize: maximumBodySize) { request -> HTTPResponse in
+            try await handle(request).http()
+        }
+    }
+
     /// Registers an endpoint that chooses an ordinary response or a live connection.
     public mutating func endpoint(_ path: String, method: HTTPMethod? = nil,
                                   maximumBodySize: Int? = nil,

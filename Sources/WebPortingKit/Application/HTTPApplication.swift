@@ -48,6 +48,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.notFound(HTTPRequestHandlerRouterClosureWrapper(closure: route))
     }
 
+    /// Registers a body-returning closure for unmatched requests.
+    public mutating func notFound(_ route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.notFound(route)
+    }
+
+    /// Registers a byte-array-returning closure for unmatched requests.
+    public mutating func notFound(_ route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.notFound(route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers a data-returning closure for unmatched requests.
     public mutating func notFound(_ route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -74,6 +84,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.method(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
+    /// Registers a body-returning closure for an arbitrary HTTP method.
+    public mutating func method(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.method(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a byte-array-returning closure for an arbitrary HTTP method.
+    public mutating func method(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.method(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers a data-returning closure for an arbitrary HTTP method.
     public mutating func method(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -88,6 +108,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
 
     /// Registers a response-returning closure for an arbitrary HTTP method.
     public mutating func matchMethod(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
+        handler.matchMethod(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a body-returning closure for an arbitrary HTTP method.
+    public mutating func matchMethod(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.matchMethod(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a byte-array-returning closure for an arbitrary HTTP method.
+    public mutating func matchMethod(method: HTTPMethod, _ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
         handler.matchMethod(method: method, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
@@ -113,6 +143,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.method(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
+    /// Registers an exact `GET` route using a body-returning closure.
+    public mutating func get(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.method(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers an exact `GET` route using a byte-array-returning closure.
+    public mutating func get(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.method(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers an exact `GET` route using a data-returning closure.
     public mutating func get(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -132,6 +172,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
 
     /// Registers an exact `POST` route using a response-returning closure.
     public mutating func post(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
+        handler.method(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers an exact `POST` route using a body-returning closure.
+    public mutating func post(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.method(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers an exact `POST` route using a byte-array-returning closure.
+    public mutating func post(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
         handler.method(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
@@ -157,6 +207,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.method(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
+    /// Registers an exact `PUT` route using a body-returning closure.
+    public mutating func put(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.method(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers an exact `PUT` route using a byte-array-returning closure.
+    public mutating func put(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.method(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers an exact `PUT` route using a data-returning closure.
     public mutating func put(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -179,6 +239,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.method(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
+    /// Registers an exact `DELETE` route using a body-returning closure.
+    public mutating func delete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.method(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers an exact `DELETE` route using a byte-array-returning closure.
+    public mutating func delete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.method(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers an exact `DELETE` route using a data-returning closure.
     public mutating func delete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -197,6 +267,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
 
     /// Registers a prefix `GET` route using a response-returning closure.
     public mutating func matchGet(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
+        handler.matchMethod(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `GET` route using a body-returning closure.
+    public mutating func matchGet(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.matchMethod(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `GET` route using a byte-array-returning closure.
+    public mutating func matchGet(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
         handler.matchMethod(method: .GET, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
@@ -246,6 +326,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
         handler.matchMethod(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
+    /// Registers a prefix `POST` route using a body-returning closure.
+    public mutating func matchPost(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.matchMethod(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `POST` route using a byte-array-returning closure.
+    public mutating func matchPost(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        handler.matchMethod(method: .POST, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
     #if !hasFeature(Embedded)
     /// Registers a prefix `POST` route using a data-returning closure.
     public mutating func matchPost(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerDataRouteClosure) {
@@ -264,6 +354,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
 
     /// Registers a prefix `PUT` route using a response-returning closure.
     public mutating func matchPut(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
+        handler.matchMethod(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `PUT` route using a body-returning closure.
+    public mutating func matchPut(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.matchMethod(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `PUT` route using a byte-array-returning closure.
+    public mutating func matchPut(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
         handler.matchMethod(method: .PUT, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 
@@ -286,6 +386,16 @@ extension HTTPApplication where RoutingHandler == DefaultHTTPRoutingHandler {
 
     /// Registers a prefix `DELETE` route using a response-returning closure.
     public mutating func matchDelete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerRouterClosure) {
+        handler.matchMethod(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `DELETE` route using a body-returning closure.
+    public mutating func matchDelete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        handler.matchMethod(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
+    }
+
+    /// Registers a prefix `DELETE` route using a byte-array-returning closure.
+    public mutating func matchDelete(_ path: String..., maximumBodySize: Int? = nil, route: @escaping HTTPRequestHandlerBytesRouteClosure) {
         handler.matchMethod(method: .DELETE, path: path, maximumBodySize: maximumBodySize, route: route)
     }
 

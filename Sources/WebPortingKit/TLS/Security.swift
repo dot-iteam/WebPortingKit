@@ -18,6 +18,11 @@ public enum SecureServerIdentity: Sendable {
 
     /// Load PEM data from memory.
     case data(Data)
+
+    /// Loads PEM from an in-memory byte array.
+    public static func bytes(_ bytes: [UInt8]) -> SecureServerIdentity {
+        .data(Data(bytes))
+    }
 }
 
 /// The private key and certificate chain used by a secure HTTP server.

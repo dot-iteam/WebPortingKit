@@ -1,28 +1,11 @@
-#if !hasFeature(Embedded)
-//
-//  CacheControl.swift
-//  WebPortingKit
-//
-//  Created by Dot iTeam on 2026-06-13.
-//
-
-import Foundation
-#endif
-
 /// Cache validators that can be attached to a response and checked against a request.
 public struct HTTPCacheValidators: Sendable, Hashable {
-    #if !hasFeature(Embedded)
     /// The `Last-Modified` validator for the resource, if available.
     public var lastModified: HTTPLastModified?
-    #endif
 
     /// The `ETag` validator for the resource, if available.
     public var eTag: HTTPETag?
 
-    #if hasFeature(Embedded)
-    public init(eTag: HTTPETag? = nil) { self.eTag = eTag }
-    public static func from(eTag: HTTPETag? = nil) -> HTTPCacheValidators { .init(eTag: eTag) }
-    #else
     /// Creates cache validation metadata.
     ///
     /// - Parameters:
@@ -44,7 +27,6 @@ public struct HTTPCacheValidators: Sendable, Hashable {
     public static func from(lastModified: HTTPLastModified? = nil, eTag: HTTPETag? = nil) -> HTTPCacheValidators {
         .init(lastModified: lastModified, eTag: eTag)
     }
-    #endif
 }
 
 extension HTTPHeaders {
@@ -61,11 +43,9 @@ extension HTTPHeaders {
     ///   - cacheValidators: The validators to serialize.
     ///   - cacheControl: An optional `Cache-Control` header value.
     public mutating func add(cacheValidators: HTTPCacheValidators, cacheControl: String? = nil) {
-        #if !hasFeature(Embedded)
         if let lastModified = cacheValidators.lastModified {
             self.add(lastModified: lastModified)
         }
-        #endif
         if let eTag = cacheValidators.eTag {
             self.add(eTag: eTag)
         }
@@ -104,14 +84,11 @@ public func isNotModified(request: HTTPRequest, validators: HTTPCacheValidators)
         return request.headers.matches(ifNoneMatch: ifNoneMatch, currentETag: eTag)
     }
 
-    #if hasFeature(Embedded)
-    return false
-    #else
-    guard let lastModified = validators.lastModified else {
+    guard let current = validators.lastModified?.unixSeconds,
+          let requested = request.headers.ifModifiedSinceUnixSeconds else {
         return false
     }
-    return isNotModified(request: request, lastModified: lastModified.date)
-    #endif
+    return current <= requested
 }
 
 /// Original spelling retained for source compatibility.

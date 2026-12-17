@@ -8,13 +8,6 @@
 
 import Foundation
 
-private func mediaType(from contentType: String) -> String? {
-    contentType
-        .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true)
-        .first?
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-        .lowercased()
-}
 
 extension HTTPRequest {
     /// Decodes the request body into `Form`, choosing the decoder from the `Content-Type`.
@@ -46,7 +39,7 @@ extension HTTPRequest {
             guard let fallback else { return nil }
             return try? fallback(data, nil)
         }
-        switch mediaType(from: contentType) {
+        switch requestMediaType(contentType) {
         case "application/json":
             return try? JSONDecoder().decode(Form.self, from: data)
         case "application/x-www-form-urlencoded":
@@ -89,7 +82,7 @@ extension HTTPRequest {
         guard let contentType = headers.first(name: "content-type") else {
             return try? await fallback(data, nil)
         }
-        switch mediaType(from: contentType) {
+        switch requestMediaType(contentType) {
         case "application/json":
             return try? JSONDecoder().decode(Form.self, from: data)
         case "application/x-www-form-urlencoded":
@@ -142,6 +135,27 @@ extension HTTPRequest {
         let buffered = HTTPRequest(url: url, method: method, headers: headers, body: bytes)
         return await buffered.getForm(type, fallback: fallback)
     }
+    /// Bounded model decoding with a byte-array fallback for custom media types.
+    @_disfavoredOverload
+    public func getForm<Form: Decodable>(
+        _ type: Form.Type = Form.self, upTo limit: Int,
+        bytesFallback: @escaping (_ bytes: [UInt8], _ mediaType: String?) throws -> Form?
+    ) async throws -> Form? {
+        try await getForm(type, upTo: limit, fallback: { data, mediaType in
+            try bytesFallback(Array(data), mediaType)
+        })
+    }
+
+    /// Bounded model decoding with an asynchronous byte-array fallback.
+    @_disfavoredOverload
+    public func getForm<Form: Decodable>(
+        _ type: Form.Type = Form.self, upTo limit: Int,
+        bytesFallback: (_ bytes: [UInt8], _ mediaType: String?) async throws -> Form?
+    ) async throws -> Form? {
+        try await getForm(type, upTo: limit, fallback: { data, mediaType in
+            try await bytesFallback(Array(data), mediaType)
+        })
+    }
 }
 
 extension HTTPResponse {
@@ -156,3 +170,77 @@ extension HTTPResponse {
     }
 }
 #endif
+
+
+private func requestMediaType(_ contentType: String) -> String? {
+    guard let first = contentType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first else {
+        return nil
+    }
+    let type = trimHTTPWhitespace(first).lowercased()
+    return type.isEmpty ? nil : type
+}
+
+extension HTTPResponse {
+    /// Reads buffered or streamed response bytes with a byte limit.
+    public func collectBytes(upTo limit: Int) async throws -> [UInt8] {
+        try await collectBody(upTo: limit).bytes
+    }
+}
+
+extension HTTPRequest {
+    /// The buffered request bytes. Use `collectBytes(upTo:)` for network bodies.
+    public var bytes: [UInt8]? { body?.bytes }
+
+    /// Reads buffered or streamed request bytes with a byte limit.
+    public func collectBytes(upTo limit: Int) async throws -> [UInt8] {
+        try await collectBody(upTo: limit).bytes
+    }
+
+    /// Reads the request once and invokes an application decoder with bytes and media type.
+    public func decodeBytes<Value>(
+        upTo limit: Int, using decode: ([UInt8], String?) async throws -> Value
+    ) async throws -> Value {
+        let bytes = try await collectBytes(upTo: limit)
+        return try await decode(bytes, mediaType)
+    }
+
+    /// The lowercased media type without its parameters, when supplied.
+    public var mediaType: String? {
+        headers.first(name: "content-type").flatMap(requestMediaType)
+    }
+
+    /// Collects the body once, then calls an application decoder with the body and media type.
+    /// Collection errors and errors from the decoder propagate to the caller.
+    public func decodeBody<Value>(
+        upTo limit: Int, using decode: (HTTPBody, String?) async throws -> Value
+    ) async throws -> Value {
+        let body = try await collectBody(upTo: limit)
+        return try await decode(body, mediaType)
+    }
+
+    /// Reads a bounded URL-encoded form into its raw fields.
+    /// Returns nil when the media type, UTF-8, or percent encoding is invalid.
+    public func formFields(upTo limit: Int) async throws -> [String: [String]]? {
+        guard mediaType == "application/x-www-form-urlencoded" else { return nil }
+        let value = try await collectBody(upTo: limit)
+        guard let text = value.getString(at: 0, length: value.count) else { return nil }
+        return parseValidFormURLValues(text)
+    }
+
+    /// Collects a bounded multipart body and validates every part before returning it.
+    /// Returns nil for an unsupported media type or malformed multipart body.
+    public func multipartParts(upTo limit: Int, maximumParts: Int = 256) async throws -> [MultipartFile]? {
+        guard maximumParts >= 0 else { throw HTTPBodyStreamError.invalidLimit }
+        guard mediaType == "multipart/form-data", let contentType = headers.first(name: "content-type") else {
+            return nil
+        }
+        let body = try await collectBody(upTo: limit)
+        guard var parser = MultipartFormStream(body: body, contentType: contentType) else { return nil }
+        var parts: [MultipartFile] = []
+        while let part = parser.next() {
+            guard parts.count < maximumParts else { throw HTTPBodyStreamError.limitExceeded }
+            parts.append(part)
+        }
+        return parser.isMalformed ? nil : parts
+    }
+}

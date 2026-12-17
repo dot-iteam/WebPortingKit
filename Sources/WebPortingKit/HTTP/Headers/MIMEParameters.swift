@@ -1,6 +1,3 @@
-#if !hasFeature(Embedded)
-import Foundation
-
 /// Strict parameter parsing prevents conflicting duplicate parameters and accepts
 /// quoted semicolons and escaped quotes without splitting the value.
 func parseMIMEParameters(_ value: String) -> (type: String, parameters: [String: String])? {
@@ -12,8 +9,7 @@ func parseMIMEParameters(_ value: String) -> (type: String, parameters: [String:
     skipWhitespace()
     let start = cursor
     while cursor < bytes.count, bytes[cursor] != 59 { cursor += 1 }
-    let type = String(decoding: bytes[start..<cursor], as: UTF8.self)
-        .trimmingCharacters(in: .whitespaces).lowercased()
+    let type = trimHTTPWhitespace(String(decoding: bytes[start..<cursor], as: UTF8.self)[...]).lowercased()
     var parameters: [String: String] = [:]
     while cursor < bytes.count {
         cursor += 1
@@ -53,9 +49,8 @@ func parseMIMEParameters(_ value: String) -> (type: String, parameters: [String:
         skipWhitespace()
         guard cursor == bytes.count || bytes[cursor] == 59,
               parameters[name] == nil,
-              let decoded = String(bytes: parameter, encoding: .utf8) else { return nil }
+              let decoded = strictHTTPUTF8(parameter) else { return nil }
         parameters[name] = decoded
     }
     return (type, parameters)
 }
-#endif

@@ -25,17 +25,15 @@ public typealias HTTPMiddlewareClosure = @Sendable (inout HTTPContext) async thr
 
 #if !hasFeature(Embedded)
 extension Data {
-    /// Wraps data in a `200 OK` response with a `Content-Type` header.
+    /// Wraps data in a successful HTTP response.
     public func http(type: String = "application/octet-stream") -> HTTPResponse {
-        return HTTPResponse(status: .ok, headers: HTTPHeaders([("content-type", type)]), body: tryGetHTTPBody(
-            data: self))
+        HTTPBody(data: self).http(type: type)
     }
-    /// Wraps data in a `200 OK` response with a `Content-Type` header.
+
+    /// Wraps data in a successful response with a registered MIME type.
     public func http(type: HTTPMimeType) -> HTTPResponse {
-        return HTTPResponse(status: .ok, headers: HTTPHeaders([("content-type", type.contentType)]), body: tryGetHTTPBody(
-            data: self))
+        HTTPBody(data: self).http(type: type)
     }
-    
 }
 #endif
 /// A route handler that mutates an HTTP context.
@@ -135,28 +133,58 @@ public struct HTTPRequestHandlerRouterClosureWrapper : HTTPRequestHandler {
         }
     }
 }
+/// An async route that returns raw bytes as `application/octet-stream`.
+public typealias HTTPRequestHandlerBodyRouteClosure = @Sendable (HTTPRequest) async throws -> HTTPBody
+
+/// Adapts a buffered body closure to a request handler.
+public struct HTTPRequestHandlerBodyRouteClosureWrapper: HTTPRequestHandler {
+    public let closure: HTTPRequestHandlerBodyRouteClosure
+
+    public init(closure: @escaping HTTPRequestHandlerBodyRouteClosure) {
+        self.closure = closure
+    }
+
+    public func route(context: inout HTTPContext) async throws {
+        let route = HTTPRequestHandlerRouterClosureWrapper { request in
+            try await closure(request).http()
+        }
+        try await route.route(context: &context)
+    }
+}
+
+/// An async route that returns bytes as `application/octet-stream`.
+public typealias HTTPRequestHandlerBytesRouteClosure = @Sendable (HTTPRequest) async throws -> [UInt8]
+
+/// Adapts a byte-array-returning closure to a request handler.
+public struct HTTPRequestHandlerBytesRouteClosureWrapper: HTTPRequestHandler {
+    public let closure: HTTPRequestHandlerBytesRouteClosure
+
+    public init(closure: @escaping HTTPRequestHandlerBytesRouteClosure) {
+        self.closure = closure
+    }
+
+    public func route(context: inout HTTPContext) async throws {
+        let route = HTTPRequestHandlerRouterClosureWrapper { request in
+            try await closure(request).http()
+        }
+        try await route.route(context: &context)
+    }
+}
+
 #if !hasFeature(Embedded)
-/// Adapts an ``HTTPRequestHandlerDataRouteClosure`` to ``HTTPRequestHandler``.
+/// Adapts a Foundation data closure to a request handler.
 public struct HTTPRequestHandlerDataRouteClosureWrapper: HTTPRequestHandler {
-    /// The wrapped data-producing route closure.
     public let closure: HTTPRequestHandlerDataRouteClosure
 
-    /// Creates a wrapper around `closure`.
     public init(closure: @escaping HTTPRequestHandlerDataRouteClosure) {
         self.closure = closure
     }
 
-    /// Invokes the wrapped closure and stores its bytes as the response body.
     public func route(context: inout HTTPContext) async throws {
-        let data = try await closure(context.request)
-        let response = data.http()
-        if let previous = context.response.bodyStream, previous !== response.bodyStream {
-            await previous.cancel()
+        let route = HTTPRequestHandlerBodyRouteClosureWrapper { request in
+            HTTPBody(data: try await closure(request))
         }
-        context.response.status = response.status
-        context.response.body = response.body
-        if let stream = response.bodyStream { context.response.bodyStream = stream }
-        context.response.headers.add(contentsOf: response.headers)
+        try await route.route(context: &context)
     }
 }
 #endif

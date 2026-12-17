@@ -2,7 +2,7 @@
 
 Work with normalized requests, simple response values, JSON helpers, redirects, headers, trailers, and cookies.
 
-Use `collectBody(upTo:)` for network bodies in either mode. URL, Data and streams require standard Swift. Both application servers support HTTP/1.1 response trailers. See <doc:PlatformSupport>.
+Use `collectBody(upTo:)` for network bodies in either mode. `HTTPRequest(target:method:)` constructs a request from a string, and `request.query` exposes the encoded query. Foundation URL, Data and body streams require standard Swift. Both application servers support HTTP/1.1 response trailers. See <doc:PlatformSupport>.
 
 ## Requests
 
@@ -37,13 +37,21 @@ let payload = json(["ok": true])
 let empty = HTTPResponse(status: .noContent)
 ```
 
-``httpContent(status:type:headers:data:)-(_,String,_,_)`` is useful when response data is optional.
+Routes and ordinary endpoints can return `[UInt8]` for an `application/octet-stream` response. Use `httpContent(status:type:headers:bytes:)` or the array’s `http(type:)` helper to set a content type.
 
 ```swift
-let response = httpContent(status: .ok, type: "application/octet-stream") {
-    maybeLoadBytes()
+let response = httpContent(status: .ok, type: .bin, bytes: { [0, 127, 255] })
+
+app.get("bytes") { _ in
+    [0, 127, 255]
+}
+
+app.endpoint("/echo", method: .POST, maximumBodySize: 4096) { request in
+    try await request.collectBytes(upTo: 4096)
 }
 ```
+
+Use `HTTPResponse(status:headers:bytes:)` for a custom response and `response.bytes` to inspect or replace buffered bytes. An empty array represents an empty body. The optional property is nil for a stream. Use `collectBytes(upTo:)` to read a network request or a streamed response.
 
 ## Redirects
 

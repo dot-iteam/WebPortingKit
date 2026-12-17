@@ -9,11 +9,11 @@ The first example in <doc:GettingStarted> runs in every supported configuration.
 | Area | Available in both modes | Additional standard Swift features |
 | --- | --- | --- |
 | Server | `HTTPServer(app:)`, `.http`, `start(host:port:)`, `stop()` | HTTPS, HTTP/2, ALPN, paired listeners and transport policy |
-| Routing | Exact and prefix methods, response endpoints, middleware, type-keyed request context, custom 404 | Connection upgrades, key-path context and Data-returning overloads |
-| Requests | Method, paths, headers, cookies, `collectBody(upTo:)`, `receivedTrailers()`, `parseFormURLValues(_:)` | Foundation URL components, body streams, Decodable forms and multipart models |
-| Responses | HTTPBody, status, headers, string redirects, cookies, MIME types, Cache-Control and explicit ETags and HTTP/1.1 response trailers | Data, URL and Date conveniences, generated validators and streamed bodies |
+| Routing | Exact and prefix methods, response and byte-array endpoints, HTTPBody and byte-array route closures, middleware, type-keyed and named request context, custom 404 | Connection upgrades, key-path context and Data-returning overloads |
+| Requests | Request targets, paths, queries, headers, cookies, bounded buffered bodies, custom body decoding, raw form fields and multipart parts | Foundation URL components, body streams, Decodable forms and multipart models |
+| Responses | Byte-array and HTTPBody builders, headers, string redirects, cookies, MIME types, ETags, Unix-second validators and HTTP/1.1 response trailers | Data, URL and Date conveniences and streamed bodies |
 | JSON | Strings, Int, Bool, arrays and string-keyed dictionaries of these values | Arbitrary Encodable models and JSONDecoder |
-| Resources | Return bytes with `HTTPResponse(body:)` | Static files, bundles and the Data-backed embedded resource helpers |
+| Resources | In-memory resources from byte arrays or body closures, including generated ETags | Static files, bundle resources and automatic Last-Modified dates for in-memory resources |
 | Errors | Configurable fallback message | Dynamic disclosure rules and localized descriptions |
 
 ## Runtime differences

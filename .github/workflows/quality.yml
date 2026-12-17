@@ -74,6 +74,7 @@ jobs:
       - name: Release tests
         run: bash Scripts/validate-linux.sh release 2>&1 | tee ci-results/release.log
       - name: Coverage-guided parser fuzzing with AddressSanitizer
+        id: fuzz
         if: matrix.arch == 'aarch64'
         run: |
           docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
@@ -105,6 +106,7 @@ jobs:
               2>&1 | tee "ci-results/linking-$mode.log"
           done
       - name: Strict h2spec without exceptions
+        id: conformance
         if: matrix.arch == 'x86_64'
         run: |
           docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
@@ -113,15 +115,24 @@ jobs:
             "$WPK_LINUX_IMAGE" bash /input/Scripts/conformance-http2.sh \
             /validation/linking-glibc/release/LinuxSmoke 2>&1 | tee ci-results/conformance.log
       - name: Export protocol evidence even on failure
-        if: always()
+        if: always() && (steps.fuzz.outcome == 'success' || steps.fuzz.outcome == 'failure' || steps.conformance.outcome == 'success' || steps.conformance.outcome == 'failure')
         run: |
           if [[ '${{ matrix.arch }}' == aarch64 ]]; then
-            docker run --rm --mount type=volume,source=wpk-ci-fuzz,target=/validation,readonly \
-              "$WPK_LINUX_IMAGE" tar -C /validation -cf - fuzz > ci-results/fuzz-corpus.tar
+            volume=wpk-ci-fuzz
+            directory=fuzz
+            archive=fuzz-corpus.tar
           else
-            docker run --rm --mount type=volume,source=wpk-ci-linking,target=/validation,readonly \
-              "$WPK_LINUX_IMAGE" tar -C /validation -cf - conformance > ci-results/conformance.tar
+            volume=wpk-ci-linking
+            directory=conformance
+            archive=conformance.tar
           fi
+          docker run --rm --mount "type=volume,source=$volume,target=/validation,readonly" \
+            --mount "type=bind,source=$PWD/ci-results,target=/evidence" \
+            "$WPK_LINUX_IMAGE" bash -euc '
+              if [[ -d "/validation/$1" ]]; then
+                tar -C /validation -cf "/evidence/$2" "$1"
+              fi
+            ' bash "$directory" "$archive"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -38,7 +38,6 @@ public struct HTTPETag: RawRepresentable, Hashable, Sendable {
     }
 }
 
-#if !hasFeature(Embedded)
 /// A named ETag generator for embedded resources.
 ///
 /// The generator name is used as part of the cache key when generated ETags are
@@ -50,25 +49,40 @@ public struct HTTPETagGeneration: Sendable {
     /// Whether generated values should be cached per resource.
     public let cache: Bool
 
-    private let generateETag: @Sendable (Data) -> HTTPETag
+    private let generateETag: @Sendable (HTTPBody) -> HTTPETag
 
-    /// Creates a named ETag generator.
-    ///
-    /// - Parameters:
-    ///   - name: A non-empty stable generator name.
-    ///   - cache: Whether generated values should be cached per resource.
-    ///   - generateETag: Closure that computes an ETag from resource data.
-    public init(name: String, cache: Bool = true, generateETag: @escaping @Sendable (Data) -> HTTPETag) {
+    /// Creates a named generator from buffered resource bytes.
+    #if !hasFeature(Embedded)
+    @_disfavoredOverload
+    #endif
+    public init(name: String, cache: Bool = true, bodyGenerator: @escaping @Sendable (HTTPBody) -> HTTPETag) {
         precondition(!name.isEmpty, "HTTP ETag generation name must not be empty")
         self.name = name
         self.cache = cache
-        self.generateETag = generateETag
+        self.generateETag = bodyGenerator
     }
 
-    /// Computes an ETag for `data`.
-    public func eTag(for data: Data) -> HTTPETag {
-        generateETag(data)
+    /// Creates a named generator from a byte array.
+    @_disfavoredOverload
+    public init(name: String, cache: Bool = true, byteGenerator: @escaping @Sendable ([UInt8]) -> HTTPETag) {
+        self.init(name: name, cache: cache, bodyGenerator: { byteGenerator($0.bytes) })
     }
+
+    /// Computes an ETag for a byte array.
+    public func eTag(for bytes: [UInt8]) -> HTTPETag { eTag(for: HTTPBody(bytes: bytes)) }
+
+    /// Computes an ETag for a buffered body.
+    public func eTag(for body: HTTPBody) -> HTTPETag { generateETag(body) }
+
+    #if !hasFeature(Embedded)
+    /// Creates a named generator from Foundation data.
+    public init(name: String, cache: Bool = true, generateETag: @escaping @Sendable (Data) -> HTTPETag) {
+        self.init(name: name, cache: cache, bodyGenerator: { generateETag($0.data) })
+    }
+
+    /// Computes an ETag for Foundation data.
+    public func eTag(for data: Data) -> HTTPETag { eTag(for: HTTPBody(data: data)) }
+    #endif
 }
 
 /// Describes where an ETag for a resource should come from.
@@ -84,6 +98,24 @@ public enum HTTPETagSource: Sendable {
         .constant(HTTPETag(value))
     }
 
+    /// Creates a source that computes a raw ETag from a byte array.
+    public static func generatedFromBytes(
+        name: String, cache: Bool = true, generateETag: @escaping @Sendable ([UInt8]) -> String
+    ) -> HTTPETagSource {
+        .generated(HTTPETagGeneration(name: name, cache: cache, byteGenerator: { HTTPETag(generateETag($0)) }))
+    }
+
+    /// Returns the ETag for a byte array.
+    public func eTag(for bytes: [UInt8]) -> HTTPETag { eTag(for: HTTPBody(bytes: bytes)) }
+
+    /// Creates a source that computes a raw ETag from a buffered body.
+    public static func generatedFromBody(
+        name: String, cache: Bool = true, generateETag: @escaping @Sendable (HTTPBody) -> String
+    ) -> HTTPETagSource {
+        .generated(HTTPETagGeneration(name: name, cache: cache, bodyGenerator: { HTTPETag(generateETag($0)) }))
+    }
+
+    #if !hasFeature(Embedded)
     /// Creates a generated ETag source that returns raw string values.
     ///
     /// - Parameters:
@@ -101,6 +133,8 @@ public enum HTTPETagSource: Sendable {
             }
         )
     }
+
+    #endif
 
     /// The cache identity used for generated ETags, or `nil` for constant ETags.
     public var cacheIdentity: String? {
@@ -122,18 +156,21 @@ public enum HTTPETagSource: Sendable {
         }
     }
 
-    /// Returns the ETag for `data`.
-    public func eTag(for data: Data) -> HTTPETag {
+    #if !hasFeature(Embedded)
+    /// Returns the ETag for Foundation data.
+    public func eTag(for data: Data) -> HTTPETag { eTag(for: HTTPBody(data: data)) }
+    #endif
+
+    /// Returns the ETag for a buffered body.
+    public func eTag(for body: HTTPBody) -> HTTPETag {
         switch self {
         case .constant(let eTag):
             eTag
         case .generated(let generation):
-            generation.eTag(for: data)
+            generation.eTag(for: body)
         }
     }
 }
-
-#endif
 
 extension HTTPHeaders {
     /// Adds an `ETag` header.

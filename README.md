@@ -59,6 +59,8 @@ struct Service {
 
 The [application consumer](Tools/ApplicationSmoke) uses this API on macOS, Linux and Windows in standard Swift and on Linux and Windows in Embedded Swift. It needs no conditional imports or platform checks. See [API availability](Sources/WebPortingKit/WebPortingKit.docc/PlatformSupport.md) for the limits of each mode.
 
+Routes and endpoints can return `[UInt8]` for an `application/octet-stream` response. Call `bytes.http(type:)` to set a content type, or use `HTTPResponse(status:bytes:)` for a custom status. Use `collectBytes(upTo:)` to read a request or response within a byte limit. Bounded form fields, multipart parts, and in-memory resources also work without Foundation.
+
 In standard Swift, serve over TLS by swapping the identity.
 
 ```swift
