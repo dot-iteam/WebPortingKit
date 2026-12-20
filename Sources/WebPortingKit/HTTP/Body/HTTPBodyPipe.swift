@@ -6,6 +6,7 @@ import Foundation
 final class HTTPBodyPipe: @unchecked Sendable {
     private let lock = NSLock()
     private var queue: [HTTPBody] = []
+    private var firstChunkOffset = 0
     private var queuedBytes = 0
     private var receivedBytes = 0
     private var ended = false
@@ -50,13 +51,15 @@ final class HTTPBodyPipe: @unchecked Sendable {
     func finish(_ error: (any Error)? = nil, trailers: HTTPHeaders = .init()) {
         var resume: CheckedContinuation<HTTPBody?, any Error>?
         lock.withLock {
-            // Cancellation can still discard a completed but unread queue.
-            if ended, error == nil { return }
+            // A late cancellation may discard unread bytes, but cannot change
+            // an observed EOF or replace the original transport failure.
+            if ended && (error == nil || queue.isEmpty) { return }
             ended = true
             if error == nil { finalTrailers = trailers }
             if let error {
                 failure = error
                 queue.removeAll(keepingCapacity: false)
+                firstChunkOffset = 0
                 queuedBytes = 0
             }
             resume = waiter?.1
@@ -67,8 +70,7 @@ final class HTTPBodyPipe: @unchecked Sendable {
     }
 
     func cancel() {
-        let completed = lock.withLock { ended && queue.isEmpty && waiter == nil }
-        if !completed { finish(CancellationError()) }
+        finish(CancellationError())
     }
 
     func trailers() throws -> HTTPHeaders {
@@ -80,7 +82,8 @@ final class HTTPBodyPipe: @unchecked Sendable {
     }
 
     func read(upTo size: Int) async throws -> HTTPBody? {
-        try await withTaskCancellationHandler {
+        guard size > 0 else { throw HTTPBodyStreamError.invalidLimit }
+        return try await withTaskCancellationHandler {
             try Task.checkCancellation()
             let value = try await withCheckedThrowingContinuation { continuation in
                 var immediate: Result<HTTPBody?, any Error>?
@@ -97,21 +100,26 @@ final class HTTPBodyPipe: @unchecked Sendable {
             if let value { consumed(value.count) }
             try Task.checkCancellation()
             return value
-        } onCancel: { self.finish(CancellationError()) }
+        } onCancel: { self.cancel() }
     }
 
     private func take(_ size: Int) -> HTTPBody {
         let first = queue[0]
-        if first.count <= size {
+        let remaining = first.count - firstChunkOffset
+        let count = min(size, remaining)
+        queuedBytes -= count
+        let offset = firstChunkOffset
+        if count == remaining {
             queue.removeFirst()
-            queuedBytes -= first.count
-            return first
+            firstChunkOffset = 0
+            if offset == 0 { return first }
+        } else {
+            firstChunkOffset += count
         }
-        let start = first.data.startIndex
-        let chunk = HTTPBody(data: first.data.subdata(in: start..<(start + size)))
-        queue[0] = HTTPBody(data: first.data.subdata(in: (start + size)..<first.data.endIndex))
-        queuedBytes -= size
-        return chunk
+        // Copy only the requested bytes. Recopying the tail on every short
+        // read makes draining one large chunk quadratic.
+        let start = first.data.startIndex + offset
+        return HTTPBody(data: first.data.subdata(in: start..<(start + count)))
     }
 }
 #endif

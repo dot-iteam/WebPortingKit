@@ -10,7 +10,7 @@
 | `HTTP/HTTP1` | Incremental HTTP/1 request parsing, request target validation, response framing |
 | `HTTP/Body` | Bounded asynchronous streams, buffering, file streams, typed body decoding |
 | `HTTP/Headers` | Cookie parsing/serialization, cache validators, dates, MIME types, header helpers |
-| `HTTP/Responses` | Data and JSON response builders |
+| `HTTP/Responses` | Byte array, Data and JSON response builders |
 | `Forms/URL` | URL-encoded form parsing and Decoder containers |
 | `Forms/Multipart` | Multipart parsing, values, streaming, Decoder containers |
 | `Resources` | Safe file paths, descriptor-relative containment, file probes, bundle/embedded resources, blocking file I/O |
@@ -25,10 +25,18 @@
 | `Transport/TCP.swift` | Shared public TCP listener, connection and error types |
 | `Transport/Windows`, `TLS/Windows` | Swift ownership of IOCP and Schannel state |
 | `Native/Windows` | Zig Winsock, IOCP, Schannel, CNG and Windows file operations |
-| `Native/Linux` | Zig OpenSSL binding and header translation input |
-| `Sources/CWPKOpenSSL` | Swift ABI declarations and generated Linux assembly |
+| `Native/Linux` | Zig OpenSSL binding and explicit OpenSSL ABI declarations |
+| `Sources/CWPKOpenSSL` | Swift module map and OpenSSL bridge declarations |
 | `Sources/CWPKWindows`, `Sources/CWPKPOSIX` | Swift module maps and platform declarations |
+| `Scripts/build-embedded-windows.ps1` | Windows Embedded SDK selection, whole-module compilation and linking |
+| `Scripts/WindowsEmbeddedUnicode.ps1` | Preparation and verification of the shared per-user Unicode library |
+| `Plugins/WPKNativeBuild` | Automatic SwiftPM build-tool plugin for native Zig bindings |
+| `Plugins/WPKBuildPlugin` | Optional command plugin with option validation, tool discovery, native archive caching and Embedded runtime configuration |
 | `TLS` | Server key/certificate identity values and TLS implementations |
+
+## Consumer validation
+
+`Scripts/check-quick-start.py` builds the README and DocC example as an independent package. `Tools/ApplicationSmoke` checks more routes and lifecycle behavior across platforms. `Scripts/linux-validation-image.sh` selects the Docker image for the standard and Embedded Linux runners.
 
 ## Linux linking requirements
 

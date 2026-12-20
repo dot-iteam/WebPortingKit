@@ -18,13 +18,13 @@ struct HTTP1RequestTargetTests {
     }
 
     @Test(arguments: ["localhost", "a:80", "[::1]", "[2001:db8::1]:443", "[::ffff:192.0.2.1]",
-                      "[1:2:3:4:5:6:7:8]"])
+                      "[1:2:3:4:5:6:7:8]", "[ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255]:443"])
     func acceptsAuthorities(_ authority: String) {
         #expect(HTTP1RequestTarget.validAuthority(authority))
     }
 
     @Test(arguments: ["", "a b", "a,b", "user@host", "a/b", "a:0", "a:", "a:-1", "a:65536", "[::1",
-                      "[1:2:3]", "[1:2:3:4:5:6:7:8::]", "[::ffff:999.0.0.1]", "[::ffff:01.0.0.1]", "[::1]evil"])
+                      "[1::2::3]", "host:80:90", "[1:2:3]", "[1:2:3:4:5:6:7:8::]", "[::ffff:999.0.0.1]", "[::ffff:01.0.0.1]", "[::1]evil"])
     func rejectsAuthorities(_ authority: String) {
         #expect(!HTTP1RequestTarget.validAuthority(authority))
     }

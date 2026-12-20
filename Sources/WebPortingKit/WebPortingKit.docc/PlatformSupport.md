@@ -2,6 +2,22 @@
 
 Use the same WebPortingKit product, import, application and route closures on macOS, Linux and Windows. The Embedded build helpers target Linux and Windows. Choose the build mode when compiling the consumer.
 
+## Build the example
+
+Use Swift 6.4. Linux and Windows require Zig 0.17.0 or newer on `PATH`. SwiftPM compiles the bindings automatically. Install OpenSSL 3 development libraries for standard Linux builds. Use a Visual Studio developer shell on Windows.
+
+For Embedded Linux, use a host toolchain with the Embedded concurrency archives. For Embedded Windows, first install the matching win-embedded-swift concurrency profile. From the `MyServer` directory in <doc:GettingStarted>, run `swift package wpk-build --prepare-embedded --swift-source C:\src\swift` once with the corresponding Swift release sources. The per-user Unicode library is shared by projects using the same compiler, SDK, target and preparation script.
+
+Use the same application for each build.
+
+| Build | Command |
+| --- | --- |
+| Standard macOS, Linux or Windows | `swift run MyServer` |
+| Embedded Linux | `swift package --scratch-path .build/embedded wpk-build --embedded --product MyServer --configuration release` |
+| Embedded Windows | `swift package wpk-build --embedded --product MyServer` |
+
+If standard Swift on Windows cannot find MSVC headers, run `swift package wpk-build --product MyServer` to forward the developer shell’s selected tools to SwiftPM. For either Windows plugin build, launch the executable at the printed `WPK_BUILD_ARTIFACT` path.
+
 ## Application API
 
 The first example in <doc:GettingStarted> runs in every supported configuration. The repository’s `Tools/ApplicationSmoke` package exercises these calls over loopback without conditional compilation.
@@ -18,7 +34,7 @@ The first example in <doc:GettingStarted> runs in every supported configuration.
 
 ## Runtime differences
 
-Embedded Swift buffers a request before calling middleware and closes the connection after one HTTP/1 response. Use `collectBody(upTo:)` in either mode. The standard server can deliver a stream, so reading the optional `body` property alone can miss network data. JSON object order and escape spelling can differ.
+Embedded Swift buffers a request before calling middleware and closes the connection after one HTTP/1 response. Use `collectBytes(upTo:)` or `collectBody(upTo:)` in either mode. The standard server can deliver a stream, so reading the optional `body` property alone can miss network data. JSON object order and escape spelling can differ.
 
 Both servers validate the header, body and connection budgets in `HTTPServerLimits`. Each listener admits 256 TCP connections by default. Lower `maximumConnections` for a memory-constrained process. The limit includes handlers that have been cancelled but have yet to return. Excess connections close before routing. Neither backend accepts Expect requests.
 

@@ -2,6 +2,15 @@
 
 This checkpoint covers WPK's native transport, HTTP framing and header validation, stream/task ownership, TLS bridge, and static-file containment. It adds no external package dependencies. It is a source review and regression campaign, not a certification of complete protocol conformance or absence of vulnerabilities.
 
+## Follow-up review — 2026-12-19
+
+- HTTP/1 request-line and authority parsing now bounds the number of split results before rejecting malformed input. The IPv6 parser limits the literal length before allocating group strings.
+- Short reads from a queued body advance an offset. They no longer copy the entire unread tail on every read. Cancellation discards unread bytes under the same lock that checks for completion. A late error preserves the first failure or a fully drained body’s trailers.
+- The OpenSSL adapter accepts only `h2` and `http/1.1` when ALPN is present. Absent ALPN is allowed only when the configured listener permits HTTP/1.1. Tests cover invalid protocol results and all three server modes.
+- The static Linux build pins the OpenSSL 3.5.9 archive checksum, checks cached archives and uses a fresh extraction directory. A deliberately corrupted cached archive failed checksum verification before extraction. Alternate versions require an independently verified SHA-256 value.
+
+See [the December checks](IMPLEMENTATION_STATUS.md#consumer-and-transport-checks--2026-12-19) for the tested configurations. The LeakSanitizer findings below are historical.
+
 ## Confirmed issues and fixes
 
 ### Follow-up: application protocol boundaries
@@ -42,7 +51,7 @@ All remaining reports in the final raw full-suite run fall into two allocation s
 | `Tools/SanitizerProbes/ReleasedWeak.swift` — fully released weak references | Pass | Pass |
 | `Tools/SanitizerProbes/LiveObject.swift` — a global live object whose weak holder was released | Reports a 32-byte Swift weak-reference side table | Pass |
 | `Tools/SanitizerProbes/URLSession.swift` — ten failed loopback URLSession requests, session invalidation and delayed exit | Reports FoundationNetworking URL-setup allocations in libcurl (690 bytes in this run) | Pass |
-| `Tools/SanitizerProbes/Curl.c` — direct libcurl initialization/request/cleanup control | Pass | Not needed |
+| `Tools/SanitizerProbes/Curl.zig` — direct libcurl initialization/request/cleanup control | Pass | Not needed |
 | `Tools/SanitizerProbes/Cycle.swift` — deliberate strong retain cycle | Detects leak | Still detects leak |
 
 The weak-reference control shows a reachable object's encoded side-table reference being reported as lost; this matches the class of false positives tracked in [LLVM issue 56751](https://github.com/llvm/llvm-project/issues/56751). Swift also documents [limitations of leak detection](https://www.swift.org/documentation/server/guides/memory-leaks-and-usage.html). The URLSession finding is isolated to FoundationNetworking usage in test clients; direct libcurl cleanup passed. That does not establish the exact upstream cause, and no upstream issue was filed.
@@ -81,12 +90,12 @@ From the package directory on the host:
 ```sh
 # Raw findings remain visible; expected nonzero with this toolchain's test clients.
 WPK_SANITIZER=address WPK_LINUX_VOLUME=webportingkit-quality-asan \
-  WPK_LINUX_IMAGE=webportingkit-swift-validation:latest bash Scripts/validate-linux.sh debug
+  WPK_LINUX_IMAGE=webportingkit-swift-validation:6.4.2-zig0.17 bash Scripts/validate-linux.sh debug
 
 # Explicit, documented toolchain baseline. Suppression counts are printed.
 WPK_SANITIZER=address WPK_SANITIZER_BASELINE=1 \
   WPK_LINUX_VOLUME=webportingkit-quality-asan \
-  WPK_LINUX_IMAGE=webportingkit-swift-validation:latest bash Scripts/validate-linux.sh debug
+  WPK_LINUX_IMAGE=webportingkit-swift-validation:6.4.2-zig0.17 bash Scripts/validate-linux.sh debug
 
 swift test --sanitize=thread
 bash Scripts/stress-native.sh 20

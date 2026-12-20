@@ -1,7 +1,7 @@
 // SSL_CTX and SSL are the opaque handles. OpenSSL owns all cryptographic state.
 // No wrapper objects or references to Swift's temporary buffers survive a call.
 const std = @import("std");
-const ssl = @import("openssl");
+const ssl = @import("openssl_abi.zig");
 const Context = ssl.SSL_CTX;
 const Session = ssl.SSL;
 
@@ -136,7 +136,10 @@ export fn wpk_tls_protocol(session: *Session) c_int {
     var length: c_uint = 0;
     ssl.SSL_get0_alpn_selected(session, &bytes, &length);
     if (length == 0) return 0;
-    return if (length == 2 and std.mem.eql(u8, bytes[0..2], "h2")) 2 else 1;
+    if (bytes == null) return -1;
+    if (length == 2 and std.mem.eql(u8, bytes[0..2], "h2")) return 2;
+    if (length == 8 and std.mem.eql(u8, bytes[0..8], "http/1.1")) return 1;
+    return -1;
 }
 
 export fn wpk_tls_shutdown(session: *Session) c_int {

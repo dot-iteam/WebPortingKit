@@ -34,6 +34,19 @@ jobs:
         run: |
           mkdir -p ci-results
           docker build -f Scripts/LinuxValidation.Dockerfile -t "$WPK_LINUX_IMAGE" .
+      - name: Verify native Zig ABI declarations
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            "$WPK_LINUX_IMAGE" bash -euc '
+              python3 /input/Scripts/validate-native-abi.py linux "$(uname -m)" -I /usr/include -I "/usr/include/$(uname -m)-linux-gnu"
+              python3 /input/Scripts/validate-native-abi.py windows aarch64
+              python3 /input/Scripts/validate-native-abi.py windows x86_64
+            '
+      - name: Build the README example in standard and Embedded Swift
+        run: |
+          docker run --rm --init --mount "type=bind,source=$PWD,target=/input,readonly" \
+            "$WPK_LINUX_IMAGE" python3 /input/Scripts/check-quick-start.py --embedded \
+            2>&1 | tee ci-results/quick-start.log
       - name: Build and run the Embedded Swift consumer
         run: |
           for configuration in debug release; do
@@ -44,6 +57,12 @@ jobs:
           docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
             --workdir /input/Tools/HTTP1Smoke "$WPK_LINUX_IMAGE" \
             swift run --scratch-path /tmp/build HTTP1Smoke 2>&1 | tee ci-results/shared-http1.log
+      - name: Build and run a standard HTTPApplication consumer
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/input,readonly" \
+            --workdir /input/Tools/ApplicationSmoke "$WPK_LINUX_IMAGE" \
+            bash -euc 'swift build --scratch-path /tmp/build; bash /input/Scripts/check-application.sh /tmp/build/debug/ApplicationSmoke' \
+            2>&1 | tee ci-results/shared-application.log
       - name: Debug, stress tests and coverage
         run: WPK_COVERAGE=1 bash Scripts/validate-linux.sh debug 2>&1 | tee ci-results/debug.log
       - name: Export complete function inventory

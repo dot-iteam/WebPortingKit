@@ -43,6 +43,30 @@ struct OpenSSLTransportTests {
         }
     }
 
+    @Test func rejectsUnexpectedALPNAndHonorsNoALPNPolicy() throws {
+        let certificate = try #require(Bundle.module.url(forResource: "sample", withExtension: "pem"))
+        let key = try #require(Bundle.module.url(forResource: "sample-key", withExtension: "pem"))
+        let identity = SecureIdentityPair.pair(privateKey: .url(key), certificate: .url(certificate))
+        for mode in [HTTPSProtocolMode.http1, .http2, .negotiated1to2] {
+            let context = try OpenSSLContext(identity: identity, mode: mode)
+            for selection: Int32 in [-1, 3, .max] {
+                #expect(throws: NativeTransportError.self) { try context.negotiatedVersion(selection) }
+            }
+            if mode == .http2 {
+                #expect(throws: NativeTransportError.self) { try context.negotiatedVersion(0) }
+                #expect(throws: NativeTransportError.self) { try context.negotiatedVersion(1) }
+            } else {
+                #expect(try context.negotiatedVersion(0) == .http1_1)
+                #expect(try context.negotiatedVersion(1) == .http1_1)
+            }
+            if mode == .http1 {
+                #expect(throws: NativeTransportError.self) { try context.negotiatedVersion(2) }
+            } else {
+                #expect(try context.negotiatedVersion(2) == .http2)
+            }
+        }
+    }
+
     @Test func malformedIntermediateRejectsTheWholeChain() throws {
         let leaf = try #require(Bundle.module.url(forResource: "sample", withExtension: "pem"))
         let key = try #require(Bundle.module.url(forResource: "sample-key", withExtension: "pem"))

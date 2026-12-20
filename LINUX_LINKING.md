@@ -11,7 +11,7 @@ There are no external Swift package dependencies. Foundation and Dispatch come f
 
 ## Dynamic build
 
-Install the distribution's OpenSSL development package, then build a consuming executable normally:
+Install Zig 0.17.0 or newer and the distribution's OpenSSL development package. From the consuming package directory, run:
 
 ```sh
 swift build -c release
@@ -19,29 +19,29 @@ swift build -c release
 
 `Scripts/validate-linux.sh debug` and `release` run the full Linux tests in Docker. See README for the validation image with curl, OpenSSL headers and make.
 
-## Regenerating the Zig binding
+## Native Zig ABI
 
-SwiftPM assembles the checked-in Linux x86-64 and ARM64 sources under
-`Sources/CWPKOpenSSL`. Ordinary consumers use the standard Swift build.
-Maintainers need Zig 0.17.0 or newer to regenerate them. The bridge uses
-OpenSSL's opaque context and session handles directly. Zig owns no heap
-allocations. OpenSSL manages its own contexts, keys and memory BIOs.
+The automatic SwiftPM build-tool plugin compiles `Native/Linux/openssl.zig` against its explicit OpenSSL 3 declarations in `openssl_abi.zig`. SwiftPM assembles the generated output and links the selected system OpenSSL libraries. Zig owns no heap allocations. OpenSSL manages its own contexts, keys and memory BIOs.
 
-Run `Scripts/generate-openssl.sh` with the include directories of a Linux
-OpenSSL 3 installation, for example `-I/usr/include -I/usr/include/aarch64-linux-gnu`
-on ARM64 Ubuntu. Run the Linux tests after regeneration. Both supported targets
-use the same LP64 ABI for these declarations.
+Maintainers can verify the declarations against installed OpenSSL headers using:
+
+```sh
+python3 Scripts/validate-native-abi.py linux "$(uname -m)" -I /usr/include -I "/usr/include/$(uname -m)-linux-gnu"
+```
 
 ## Static SDK and OpenSSL
 
 Use a Static Linux SDK matching the compiler exactly. The validated configuration is Swift 6.4.2, aarch64, SDK `swift-6.4.2-RELEASE_static-linux-0.1.0`, and OpenSSL 3.5.9. Other architectures/toolchains require their own validation.
 
-From macOS, with the validation image built as described in README:
+From the WebPortingKit repository root, build a dedicated image for the 6.4.2 SDK. The default Docker test runner uses a different Swift patch release.
 
 ```sh
+docker build --build-arg SWIFT_VERSION=6.4.2 -f Scripts/LinuxValidation.Dockerfile \
+  -t webportingkit-swift-validation:6.4.2-zig0.17 Scripts
+
 docker run --rm \
   --mount type=volume,source=webportingkit-swift-sdks,target=/root/.swiftpm/swift-sdks \
-  webportingkit-swift-validation:latest \
+  webportingkit-swift-validation:6.4.2-zig0.17 \
   swift sdk install \
   https://download.swift.org/swift-6.4.2-release/static-sdk/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
   --checksum 3786b179936d9cc9e266dd506bd1654176358d7b25288e243359f4d17cc4dc5a
@@ -51,16 +51,15 @@ docker run --rm \
   --mount type=volume,source=webportingkit-musl-validation,target=/validation \
   --mount type=volume,source=webportingkit-swift-sdks,target=/root/.swiftpm/swift-sdks \
   -e WPK_MUSL_SYSROOT=/root/.swiftpm/swift-sdks/swift-6.4.2-RELEASE_static-linux-0.1.0.artifactbundle/swift-6.4.2-RELEASE_static-linux-0.1.0/swift-linux-musl/musl-1.2.5.sdk/aarch64 \
-  webportingkit-swift-validation:latest bash /input/Scripts/build-musl-openssl.sh
+  webportingkit-swift-validation:6.4.2-zig0.17 bash /input/Scripts/build-musl-openssl.sh
 ```
 
-The OpenSSL script verifies the release archive against its published SHA-256, compiles static libraries using the SDK's musl sysroot, and installs them in `/validation/openssl-musl`. It uses Linux kernel headers from the validation image without mixing glibc headers into musl compilation. Override `WPK_ARCH`, `WPK_MUSL_SYSROOT`, `WPK_OPENSSL_VERSION`, and `WPK_OPENSSL_PREFIX` for a different matched environment.
+The OpenSSL script verifies the cached or downloaded archive against the pinned [OpenSSL 3.5.9 release](https://github.com/openssl/openssl/releases/tag/openssl-3.5.9) SHA-256, extracts it into a clean build directory, compiles static libraries using the SDK's musl sysroot, and installs them in `/validation/openssl-musl`. It uses Linux kernel headers from the validation image without mixing glibc headers into musl compilation. Override `WPK_ARCH`, `WPK_MUSL_SYSROOT`, and `WPK_OPENSSL_PREFIX` for a different matched environment. When choosing a different release, set both `WPK_OPENSSL_VERSION` and its independently verified `WPK_OPENSSL_SHA256`.
 
 A consumer build inside that environment uses:
 
 ```sh
-swift build -c release --swift-sdk aarch64-swift-linux-musl \
-  -Xcc -I/validation/openssl-musl/include \
+swift build --swift-sdk aarch64-swift-linux-musl -c release \
   -Xlinker -L/validation/openssl-musl/lib
 ```
 
@@ -76,7 +75,7 @@ for mode in glibc musl; do
     --mount "type=bind,source=$PWD,target=/input,readonly" \
     --mount type=volume,source=webportingkit-musl-validation,target=/validation \
     --mount type=volume,source=webportingkit-swift-sdks,target=/root/.swiftpm/swift-sdks \
-    webportingkit-swift-validation:latest bash /input/Scripts/validate-linux-linking.sh "$mode"
+    webportingkit-swift-validation:6.4.2-zig0.17 bash /input/Scripts/validate-linux-linking.sh "$mode"
 done
 ```
 

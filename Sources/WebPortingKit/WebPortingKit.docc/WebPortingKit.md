@@ -33,8 +33,7 @@ struct Service {
         }
 
         app.post("echo", maximumBodySize: 4096) { request in
-            let body = try await request.collectBody(upTo: 4096)
-            return HTTPResponse(status: .created, body: body)
+            try await request.collectBytes(upTo: 4096)
         }
 
         let server = HTTPServer(identity: .http, app: app)
@@ -68,10 +67,7 @@ Middleware runs before both matched routes and the not-found handler. Return `.n
 
 ```swift
 app.middleware { context in
-    guard context.request.headers.first(name: "x-api-key") == "secret" else {
-        context.response.status = .unauthorized
-        return .respond
-    }
+    context.response.headers.add(name: "X-Content-Type-Options", value: "nosniff")
     return .next
 }
 ```

@@ -8,7 +8,7 @@ fn failFast(_: []const u8, _: ?usize) noreturn {
     @trap();
 }
 
-pub const win = @import("sdk");
+pub const win = @import("win32.zig");
 
 pub fn hresult(code: u32) i32 {
     return @bitCast(if (code == 0 or code & 0x80000000 != 0) code else (code & 0xffff) | 0x80070000);

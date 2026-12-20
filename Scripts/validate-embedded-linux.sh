@@ -8,19 +8,12 @@ case "$configuration" in
     *) echo 'Usage: validate-embedded-linux.sh [debug|release]' >&2; exit 2 ;;
 esac
 
-if ! command -v docker >/dev/null 2>&1 && [[ -x /Applications/Docker.app/Contents/Resources/bin/docker ]]; then
-    export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
-fi
-package_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-docker_flags=(--rm --init)
-if [[ -n "${WPK_EMBEDDED_PLATFORM:-}" ]]; then
-    docker_flags+=(--platform "$WPK_EMBEDDED_PLATFORM")
-fi
-
+source "$(dirname "${BASH_SOURCE[0]}")/linux-validation-image.sh"
+prepare_linux_validation_image "${WPK_EMBEDDED_IMAGE:-}" "${WPK_EMBEDDED_PLATFORM:-}"
 docker run "${docker_flags[@]}" \
     --mount "type=bind,source=$package_directory,target=/input,readonly" \
     --workdir /input/Tools/HTTP1Smoke \
-    "${WPK_EMBEDDED_IMAGE:-swift:6.4.3-noble}" bash -euo pipefail -c '
+    "$validation_image" bash -euo pipefail -c '
         swift --version
         /input/Scripts/build-embedded-linux.sh --scratch-path /tmp/build --configuration "$1"
         binary="/tmp/build/$1/HTTP1Smoke"

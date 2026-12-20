@@ -165,7 +165,7 @@ struct HTTP1RequestDecoder: Sendable {
     private mutating func processLine(_ bytes: [UInt8]) throws(Failure) -> Event? {
         switch state {
         case .requestLine:
-            let parts = bytes.split(separator: 32, omittingEmptySubsequences: false)
+            let parts = bytes.split(separator: 32, maxSplits: 3, omittingEmptySubsequences: false)
             guard parts.count == 3, !parts[0].isEmpty, parts[0].allSatisfy(isHTTPTokenByte),
                   !parts[1].isEmpty, parts[1].allSatisfy({ $0 > 32 && $0 < 127 }),
                   !parts[1].contains(35) else { throw Failure.invalidRequestLine }

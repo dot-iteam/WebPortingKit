@@ -6,7 +6,7 @@ internal import CWPKOpenSSL
 /// Immutable after initialization. OpenSSL sessions retain their context owner.
 final class OpenSSLContext: @unchecked Sendable {
     let handle: OpaquePointer
-    let requiresHTTP2: Bool
+    private let mode: HTTPSProtocolMode
 
     init(identity: SecureIdentityPair, mode: HTTPSProtocolMode) throws {
         let key: Data
@@ -37,8 +37,17 @@ final class OpenSSLContext: @unchecked Sendable {
             }
         }
         guard let context else { throw HTTPServerError.invalidConfiguration }
-        requiresHTTP2 = protocolMode == 1
+        self.mode = mode
         handle = context
+    }
+
+    /// A client without ALPN can use HTTP/1.1 only when it is enabled.
+    func negotiatedVersion(_ selection: Int32) throws -> HTTPVersion {
+        switch selection {
+        case 2 where mode != .http1: return .http2
+        case 0...1 where mode != .http2: return .http1_1
+        default: throw NativeTransportError.invalidReceive
+        }
     }
 
     deinit { wpk_tls_context_free(handle) }

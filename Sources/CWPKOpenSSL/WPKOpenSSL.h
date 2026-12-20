@@ -15,6 +15,7 @@ int wpk_tls_read(wpk_tls_session *session, uint8_t *bytes, size_t capacity, size
 int wpk_tls_write(wpk_tls_session *session, const uint8_t *bytes, size_t count, size_t *written);
 int wpk_tls_feed(wpk_tls_session *session, const uint8_t *bytes, size_t count);
 int wpk_tls_drain(wpk_tls_session *session, uint8_t *bytes, size_t capacity);
+// ALPN result: 2 for h2, 1 for http/1.1, 0 for absent, -1 for invalid.
 int wpk_tls_protocol(wpk_tls_session *session);
 int wpk_tls_shutdown(wpk_tls_session *session);
 #endif

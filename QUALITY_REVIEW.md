@@ -48,8 +48,8 @@ swift test --enable-code-coverage
 python3 Scripts/coverage-report.py --require-named-functions --label macOS --output Reports/coverage-macos.md PATH_TO_COVERAGE_JSON
 python3 Scripts/test-coverage-report.py
 bash Scripts/stress-native.sh 20
-WPK_COVERAGE=1 WPK_LINUX_IMAGE=webportingkit-swift-validation:latest bash Scripts/validate-linux.sh debug
-WPK_SANITIZER=address WPK_LINUX_IMAGE=webportingkit-swift-validation:latest bash Scripts/validate-linux.sh debug
+WPK_COVERAGE=1 WPK_LINUX_IMAGE=webportingkit-swift-validation:6.4.2-zig0.17 bash Scripts/validate-linux.sh debug
+WPK_SANITIZER=address WPK_LINUX_IMAGE=webportingkit-swift-validation:6.4.2-zig0.17 bash Scripts/validate-linux.sh debug
 ```
 
 For the pinned image, Static Linux SDK and musl OpenSSL build, see [LINUX_LINKING.md](LINUX_LINKING.md). Use separate scratch paths/volumes for sanitizer and ordinary builds. Sandbox-constrained hosts may need SwiftPM `--disable-sandbox`. The local x86_64 emulated image required its source snapshot to be copied by a native ARM64 container before testing from the Docker volume; native CI runners do not use this workaround.

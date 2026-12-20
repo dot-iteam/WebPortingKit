@@ -8,21 +8,12 @@ case "$configuration" in
     *) echo 'Usage: validate-linux.sh [debug|release]' >&2; exit 2 ;;
 esac
 
-if ! command -v docker >/dev/null 2>&1 && [[ -x /Applications/Docker.app/Contents/Resources/bin/docker ]]; then
-    export PATH="/Applications/Docker.app/Contents/Resources/bin:$PATH"
-fi
-package_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Override with a digest or another compatible toolchain when investigating version differences.
-validation_image="${WPK_LINUX_IMAGE:-webportingkit-swift-validation:6.4.3}"
+source "$(dirname "${BASH_SOURCE[0]}")/linux-validation-image.sh"
+prepare_linux_validation_image "${WPK_LINUX_IMAGE:-}" ""
 validation_volume="${WPK_LINUX_VOLUME:-webportingkit-linux-validation}"
-if [[ -z "${WPK_LINUX_IMAGE:-}" ]] && ! docker image inspect "$validation_image" >/dev/null 2>&1; then
-    docker build --build-arg SWIFT_VERSION=6.4.3-noble \
-        --file "$package_directory/Scripts/LinuxValidation.Dockerfile" \
-        --tag "$validation_image" "$package_directory/Scripts"
-fi
 
-# The volume is dedicated to this script. Refresh only its source snapshot; preserve build caches.
-docker run --rm --init \
+# The volume is dedicated to this script. Refresh only its source snapshot and preserve build caches.
+docker run "${docker_flags[@]}" \
     --mount "type=bind,source=$package_directory,target=/input,readonly" \
     --mount "type=volume,source=$validation_volume,target=/validation" \
     --env "WPK_COVERAGE=${WPK_COVERAGE:-0}" \

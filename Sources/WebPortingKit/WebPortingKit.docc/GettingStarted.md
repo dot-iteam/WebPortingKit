@@ -10,7 +10,30 @@ A WebPortingKit application has three layers:
 2. ``DefaultHTTPRoutingHandler`` matches requests to middleware, exact routes, prefix routes, and a not-found route.
 3. ``HTTPServer`` uses native OS networking and WPK-owned codecs to produce framework-owned HTTP values.
 
-The following application works in every supported build. See <doc:PlatformSupport> for details.
+## Set up a package
+
+Create a `MyServer` directory next to the `WebPortingKit` checkout. Save this manifest as `MyServer/Package.swift`.
+
+```swift
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "MyServer",
+    platforms: [.macOS(.v14)],
+    dependencies: [.package(path: "../WebPortingKit")],
+    targets: [
+        .executableTarget(
+            name: "MyServer",
+            dependencies: [.product(name: "WebPortingKit", package: "WebPortingKit")]
+        )
+    ]
+)
+```
+
+## Run the application
+
+Save this application as `MyServer/Sources/MyServer/Service.swift`. See <doc:PlatformSupport> for the toolchain requirements and Embedded build commands.
 
 ```swift
 import WebPortingKit
@@ -25,8 +48,7 @@ struct Service {
         }
 
         app.post("echo", maximumBodySize: 4096) { request in
-            let body = try await request.collectBody(upTo: 4096)
-            return HTTPResponse(status: .created, body: body)
+            try await request.collectBytes(upTo: 4096)
         }
 
         let server = HTTPServer(identity: .http, app: app)
@@ -35,13 +57,15 @@ struct Service {
 }
 ```
 
+From `MyServer`, run `swift run MyServer`. For Windows toolchain selection or an Embedded build, see <doc:PlatformSupport>. In another terminal, use `curl http://127.0.0.1:8080/health` to check the JSON response.
+
 ## Register Routes
 
 Add the following routes inside `main()` before creating the server. Exact routes match a complete normalized path.
 
 ```swift
 app.get("users", "profile") { request in
-    json(["path": request.normalizedPath])
+    json(["path": request.normalizedPath.joined(separator: "/")])
 }
 ```
 
@@ -55,7 +79,7 @@ app.matchGet("assets") { request in
 
 ## Return Responses
 
-Routes can return ``HTTPResponse`` directly, return `Data` in standard Swift, or mutate an ``HTTPContext`` depending on the overload you choose.
+Routes can return `[UInt8]` or ``HTTPResponse`` directly, or mutate an ``HTTPContext``. Standard Swift also accepts Foundation `Data`.
 
 ```swift
 app.get("json") { _ in
@@ -63,7 +87,7 @@ app.get("json") { _ in
 }
 
 app.get("bytes") { _ in
-    HTTPResponse(body: HTTPBody(string: "payload"))
+    Array("payload".utf8)
 }
 
 app.get("manual") { context in

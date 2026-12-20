@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:WebPortingKit}",
+            "name": "Debug WPKNativeGenerator",
+            "target": "WPKNativeGenerator",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug WPKNativeGenerator"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:WebPortingKit}",
+            "name": "Release WPKNativeGenerator",
+            "target": "WPKNativeGenerator",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release WPKNativeGenerator"
+        }
+    ]
+}

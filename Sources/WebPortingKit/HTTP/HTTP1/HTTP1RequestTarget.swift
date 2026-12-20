@@ -42,7 +42,8 @@ enum HTTP1RequestTarget: Sendable, Equatable {
         if value.hasPrefix("[") {
             guard let close = value.firstIndex(of: "]") else { return false }
             host = value[value.index(after: value.startIndex)..<close]
-            guard validIPv6(String(host)) else { return false }
+            // Six four-digit groups plus an IPv4 suffix occupy at most 45 bytes.
+            guard host.utf8.count <= 45, validIPv6(String(host)) else { return false }
             let suffix = value[value.index(after: close)...]
             if suffix.isEmpty { port = nil }
             else {
@@ -50,7 +51,7 @@ enum HTTP1RequestTarget: Sendable, Equatable {
                 port = suffix.dropFirst()
             }
         } else {
-            let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+            let parts = value.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count <= 2, let first = parts.first, !first.isEmpty else { return false }
             host = first
             port = parts.count == 2 ? parts[1] : nil
@@ -99,6 +100,7 @@ enum HTTP1RequestTarget: Sendable, Equatable {
         while cursor != bytes.endIndex {
             let next = bytes.index(after: cursor)
             if bytes[cursor] == 58, next != bytes.endIndex, bytes[next] == 58 {
+                guard halves.isEmpty else { return false }
                 halves.append(String(decoding: bytes[start..<cursor], as: UTF8.self))
                 cursor = bytes.index(after: next)
                 start = cursor
@@ -107,7 +109,6 @@ enum HTTP1RequestTarget: Sendable, Equatable {
             }
         }
         halves.append(String(decoding: bytes[start...], as: UTF8.self))
-        guard halves.count <= 2 else { return false }
         var groups = 0
         for (halfIndex, half) in halves.enumerated() {
             if half.isEmpty { continue }

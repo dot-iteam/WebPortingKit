@@ -95,6 +95,39 @@ struct StreamingFoundationTests {
         #expect(throws: HTTPBodyStreamError.bufferFull) { try chunks.offer(HTTPBody(string: "b")) }
     }
 
+    @Test func shortReadsPreserveOffsetsBudgetsAndTrailers() async throws {
+        let pipe = HTTPBodyPipe(byteLimit: 64, chunkLimit: 2, totalLimit: 66, demand: {})
+        try pipe.offer(HTTPBody(data: Data(0...64).dropFirst()))
+        for size in [0, -1] {
+            await #expect(throws: HTTPBodyStreamError.invalidLimit) { try await pipe.read(upTo: size) }
+        }
+        for byte in UInt8(1)...62 {
+            #expect(try await pipe.read(upTo: 1)?.bytes == [byte])
+        }
+        try pipe.offer(HTTPBody(bytes: [65, 66]))
+        pipe.finish(trailers: ["checksum": "ok"])
+        #expect(throws: HTTPBodyStreamError.bodyNotFinished) { try pipe.trailers() }
+        #expect(try await pipe.read(upTo: .max)?.bytes == [63, 64])
+        #expect(try await pipe.read(upTo: .max)?.bytes == [65, 66])
+        pipe.cancel()
+        #expect(try await pipe.read(upTo: 1) == nil)
+        #expect(try pipe.trailers().first(name: "checksum") == "ok")
+    }
+
+    @Test func lateCancellationPreservesFailureAndDiscardsUnreadBytes() async throws {
+        let failed = HTTPBodyPipe(byteLimit: 4, chunkLimit: 1, totalLimit: 4, demand: {})
+        failed.finish(HTTPBodyStreamError.limitExceeded)
+        failed.finish(CancellationError())
+        await #expect(throws: HTTPBodyStreamError.limitExceeded) { try await failed.read(upTo: 1) }
+
+        let pending = HTTPBodyPipe(byteLimit: 4, chunkLimit: 1, totalLimit: 4, demand: {})
+        try pending.offer(HTTPBody(string: "ab"))
+        pending.finish()
+        _ = try await pending.read(upTo: 1)
+        pending.cancel()
+        await #expect(throws: CancellationError.self) { try await pending.read(upTo: 1) }
+    }
+
     @Test func fileStreamIsBoundedAndRejectsSpecialFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

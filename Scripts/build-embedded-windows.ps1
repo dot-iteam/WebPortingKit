@@ -1,14 +1,17 @@
 # Run from the consuming project in a Visual Studio developer PowerShell.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)]
     [string[]]$Source,
-    [Parameter(Mandatory)]
+    [string]$SourceList,
+    [string]$NativeArchive,
+    [switch]$PrepareOnly,
     [string]$SwiftSource,
     [string]$Output = '.build/embedded-windows/App.exe',
     [string]$ResourceDirectory,
     [string]$WindowsSDK,
-    [string]$Zig = 'zig.exe'
+    [string]$Zig = 'zig.exe',
+    [ValidateSet('debug', 'release')]
+    [string]$Configuration = 'release'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,15 +25,18 @@ switch ($env:VSCMD_ARG_TGT_ARCH) {
 }
 
 $package = Split-Path $PSScriptRoot -Parent
-$SwiftSource = (Resolve-Path -LiteralPath $SwiftSource).Path
-$consumerSources = @($Source | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
-$outputFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
-$work = Join-Path (Split-Path $outputFile -Parent) 'WebPortingKit-build'
-$interop = Join-Path $package 'Sources/CWPKWindows'
+if ($PrepareOnly -and (!$SwiftSource -or $Source -or $SourceList -or $NativeArchive)) {
+    throw 'PrepareOnly requires SwiftSource and no application inputs.'
+}
+. (Join-Path $PSScriptRoot 'WindowsEmbeddedUnicode.ps1')
 
 $compilerFlags = @('-target', $target, '-enable-experimental-feature', 'Embedded', '-wmo', '-libc', 'MT')
 if ($ResourceDirectory) { $compilerFlags += @('-resource-dir', (Resolve-Path -LiteralPath $ResourceDirectory).Path) }
-if ($WindowsSDK) { $compilerFlags += @('-sdk', (Resolve-Path -LiteralPath $WindowsSDK).Path) }
+if (!$WindowsSDK) { $WindowsSDK = $env:SDKROOT }
+if ($WindowsSDK) {
+    $WindowsSDK = (Resolve-Path -LiteralPath $WindowsSDK).Path
+    $compilerFlags += @('-sdk', $WindowsSDK)
+}
 $info = & swiftc @compilerFlags -print-target-info | ConvertFrom-Json
 if ($LASTEXITCODE -or !$info.paths.runtimeResourcePath) { throw 'Swift could not resolve the resource directory.' }
 
@@ -46,38 +52,27 @@ foreach ($entry in $platform, $concurrency, $shims) {
     }
 }
 
-New-Item -ItemType Directory -Path $work -Force | Out-Null
-$archive = & (Join-Path $PSScriptRoot 'build-windows-zig.ps1') -Directory $work -Embedded -Zig $Zig
+$support = Get-WPKEmbeddedSupport -Info $info -Target $target -Runtime $runtime `
+    -WindowsSDK $WindowsSDK -SwiftSource $SwiftSource
+$unicodeLibrary = $support.Library
+Write-Output "WPK_UNICODE_ARCHIVE=$unicodeLibrary"
+if ($PrepareOnly) { return }
+# Use the profile's exact SDK even if the developer shell did not set SDKROOT.
+if (!$WindowsSDK) { $compilerFlags += @('-sdk', $support.SDK) }
 
-# The 6.4.2 Windows concurrency profile supplies normalization and hashing.
-# Build the remaining Unicode tables from the same Swift release for String operations.
-$unicode = Join-Path $SwiftSource 'stdlib/public/stubs/Unicode'
-$unicodeFlags = @(
-    '-target', $target, '-std=c++17', '-O2', '-fms-runtime-lib=static',
-    '-DSWIFT_STATIC_STDLIB', '-DSWIFT_STDLIB_ENABLE_UNICODE_DATA=1',
-    '-I', $unicode, '-I', (Join-Path $SwiftSource 'stdlib/public/SwiftShims')
-)
-$unicodeObjects = @()
-foreach ($table in @(
-    @{ Name = 'UnicodeGrapheme'; Symbols = @('getGraphemeBreakProperty', 'isInCB_Consonant') },
-    @{ Name = 'UnicodeEmoji'; Symbols = @('isExtendedPictographic') },
-    @{ Name = 'UnicodeScalarProps'; Symbols = @('getMapping', 'getSpecialMapping') }
-)) {
-    $name = $table.Name
-    $sourceFile = Join-Path $work "$name.cpp"
-    $nativeObject = Join-Path $work "$name.obj"
-    $content = Get-Content -LiteralPath (Join-Path $unicode "$name.cpp") -Raw
-    # The Windows Swift module imports these function pointers from a DLL.
-    # Point them at the corresponding statically linked implementation.
-    foreach ($symbol in $table.Symbols) {
-        $function = "_swift_stdlib_$symbol"
-        $content += "`nextern `"C`" decltype(&$function) const __imp_$function = &$function;`n"
-    }
-    [System.IO.File]::WriteAllText($sourceFile, $content)
-    & clang++.exe @unicodeFlags -c $sourceFile -o $nativeObject
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    $unicodeObjects += $nativeObject
+if ($SourceList) {
+    if ($Source) { throw 'Specify Source or SourceList.' }
+    $Source = @(Get-Content -LiteralPath $SourceList -Encoding UTF8)
 }
+if (!$Source) { throw 'Specify at least one Swift source.' }
+$consumerSources = @($Source | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+$outputFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+$work = Split-Path $outputFile -Parent
+$interop = Join-Path $package 'Sources/CWPKWindows'
+
+New-Item -ItemType Directory -Path $work -Force | Out-Null
+$archive = if ($NativeArchive) { (Resolve-Path -LiteralPath $NativeArchive).Path }
+else { & (Join-Path $PSScriptRoot 'build-windows-zig.ps1') -Directory $work -Embedded -Zig $Zig }
 
 # Compile in one module on Windows so COFF codegen can see the concrete
 # witnesses and error types. The importing source also builds with regular SwiftPM.
@@ -85,8 +80,9 @@ Push-Location -LiteralPath $package
 try {
     $librarySources = @(Get-ChildItem Sources/WebPortingKit -Recurse -Filter '*.swift' |
         ForEach-Object { Resolve-Path -LiteralPath $_.FullName -Relative })
-    & swiftc @compilerFlags -module-name WebPortingKit -parse-as-library -I $interop -I $shims -Osize -use-ld=link -nostartfiles `
-        @librarySources @consumerSources $archive @unicodeObjects $platform $concurrency -Xlinker mincore.lib -Xlinker ws2_32.lib -o $outputFile
+    $optimization = @(if ($Configuration -eq 'debug') { '-Onone'; '-g' } else { '-Osize' })
+    & swiftc @compilerFlags -module-name WebPortingKit -parse-as-library -I $interop -I $shims @optimization -use-ld=link -nostartfiles `
+        @librarySources @consumerSources $archive $unicodeLibrary $platform $concurrency -Xlinker mincore.lib -Xlinker ws2_32.lib -o $outputFile
     exit $LASTEXITCODE
 } finally {
     Pop-Location

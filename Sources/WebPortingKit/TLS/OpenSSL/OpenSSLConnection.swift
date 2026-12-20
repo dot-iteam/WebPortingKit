@@ -40,9 +40,7 @@ actor OpenSSLConnection: NativeConnection {
             if result == 1 { established = true; break }
             try await advance(result)
         }
-        if wpk_tls_protocol(session) == 2 { return .http2 }
-        guard !context.requiresHTTP2 else { throw NativeTransportError.invalidReceive }
-        return .http1_1
+        return try context.negotiatedVersion(wpk_tls_protocol(session))
     }
 
     func receive(maximumBytes: Int) async throws -> NativeReceive {

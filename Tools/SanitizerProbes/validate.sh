@@ -23,6 +23,9 @@ for name in ReleasedWeak LiveObject URLSession Cycle; do
         fi
     done
 done
-clang -g -fsanitize=address "$root/Tools/SanitizerProbes/Curl.c" -lcurl -o "$output/curl-control" > "$output/curl-build.log" 2>&1
+zig build-obj -OReleaseSafe -fllvm -fPIC -lc --cache-dir "$output/zig-cache" \
+    --global-cache-dir "$output/zig-global-cache" "-femit-bin=$output/curl-control.o" \
+    "$root/Tools/SanitizerProbes/Curl.zig" > "$output/curl-build.log" 2>&1
+clang -g -fsanitize=address "$output/curl-control.o" -lcurl -o "$output/curl-control" >> "$output/curl-build.log" 2>&1
 ASAN_OPTIONS=detect_leaks=1 "$output/curl-control" > "$output/curl-control.log" 2>&1
 printf 'curl control exit=0\n'

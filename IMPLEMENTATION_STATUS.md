@@ -1,8 +1,30 @@
 # Implementation checkpoint
 
+## Windows consumer builds — 2026-12-20
+
+On Windows 11 ARM64 in Parallels, Swift 6.4.2 and 6.4.4 built the [README server](README.md#quick-start) with the default SwiftPM build system through `wpk-build`. The command plugin forwarded the developer shell's MSVC and SDK paths. Plain `swift build` on this machine failed to find `setjmp.h`. The test helper passed 423 Swift tests and 4 Zig tests on each release with the default build system. The Swift 6.4.4 release build of ApplicationSmoke also passed the loopback and deadline checks. The isolated 6.4.4 compiler rejected the 6.4.2 Embedded profile as expected.
+
+After one Unicode preparation with Swift 6.4.2, a separate consumer built in Embedded mode without a Swift source path. Both modes passed JSON, 4,096-byte binary echo and 4,097-byte rejection checks. Cache tests covered concurrent publication, reuse, mismatched inputs and repair. The Embedded ApplicationSmoke executable also passed loopback checks on ARM64 and under x64 emulation. The x64 check used the PowerShell helper with a separate x64 concurrency profile and a cross-compiled Zig archive. It did not exercise a native x64 SwiftPM host.
+
+## Consumer and transport checks — 2026-12-19
+
+The [quick start](README.md#quick-start) uses a separate executable package with no application-side plugin declarations. The same manifest and source passed loopback GET, POST and oversized-body checks on macOS, Linux and Windows in standard Swift and on Linux and Windows in Embedded Swift. A local Git revision also resolved and built on Linux in both modes. The Windows Embedded command compiles the main target and framework together. See [Windows setup](WINDOWS.md#embedded-swift) for its limits.
+
+| ARM64 check | Result |
+| --- | --- |
+| macOS debug | 425 Swift tests passed |
+| Linux Docker debug and release | 429 Swift tests passed in each configuration |
+| Windows 11 in Parallels | 423 Swift tests and 4 Zig tests passed |
+| macOS Thread Sanitizer | 27 tests passed across streaming, cancellation, flow control and request targets |
+| macOS stress | Five runs of 91 tests passed |
+| Linux release consumers | glibc and static musl passed ELF inspection, HTTP, TLS, HTTP/2 and ALPN checks |
+| Documentation | DocC conversion passed with warnings treated as errors |
+
+These checks cover the listed configurations. Earlier coverage, sanitizer and protocol reports below describe their own revisions.
+
 ## Full-project QA — 2026-11-18
 
-The latest validation is recorded in [the final QA report](Reports/final-qa-2026-11-18.md). macOS debug/release and full ThreadSanitizer pass 396 tests; Linux ARM64 and emulated x86_64 debug/release pass 398 tests. Twenty stress runs, 10.6 million fuzz inputs, 147 strict h2spec cases, both ARM64 linking modes, and the example build passed. Named-declaration coverage is 636/636 on macOS and 649/649 on Linux. Raw LeakSanitizer still reports the existing Swift/FoundationNetworking signatures; the unchanged explicit baseline and independent leak controls pass. This qualification and remaining validation limits are detailed in the report.
+The November validation is recorded in [the final QA report](Reports/final-qa-2026-11-18.md). macOS debug/release and full ThreadSanitizer pass 396 tests; Linux ARM64 and emulated x86_64 debug/release pass 398 tests. Twenty stress runs, 10.6 million fuzz inputs, 147 strict h2spec cases, both ARM64 linking modes, and the example build passed. Named-declaration coverage is 636/636 on macOS and 649/649 on Linux. Raw LeakSanitizer still reports the existing Swift/FoundationNetworking signatures; the unchanged explicit baseline and independent leak controls pass. This qualification and remaining validation limits are detailed in the report.
 
 QA added public configuration boundary tests, separate HTTP/1.1 and HTTP/2 active-expiry cases, and central-policy/lifecycle coverage to the stress runner. No new runtime defect was reproduced and no production code change was necessary.
 
@@ -44,7 +66,7 @@ The earlier checkpoint below is historical; its HTTP/1 Upgrade and extended CONN
 
 ## Completed
 
-All external Swift package dependencies and the NIO backend have been removed. `Package.swift` has an empty package dependency list. `CWPKOpenSSL` is an internal C target linking system OpenSSL only on Linux.
+All external Swift package dependencies and the NIO backend have been removed. `Package.swift` has an empty package dependency list. `CWPKOpenSSL` and `CWPKWindows` expose the native bridges through internal module maps. SwiftPM runs a build-tool plugin to compile their Zig implementations automatically during ordinary consumer builds.
 
 The default native backend implements persistent HTTP/1, ordered pipelining, HTTP/2 with HPACK and flow control, TLS protocol negotiation, bounded streaming and admission, deadlines, graceful shutdown and restart. Apple TLS uses in-memory Security identities and Network.framework. Linux uses POSIX sockets and OpenSSL. File work uses a bounded Foundation operation queue.
 

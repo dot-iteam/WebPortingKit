@@ -17,18 +17,20 @@ flags=(--scratch-path "/validation/linking-$mode" --configuration release --jobs
 if [[ "$mode" == musl ]]; then
     sdk="${WPK_SWIFT_SDK:-aarch64-swift-linux-musl}"
     prefix="${WPK_OPENSSL_PREFIX:-/validation/openssl-musl}"
-    flags+=(--swift-sdk "$sdk" -Xcc "-I$prefix/include" -Xlinker "-L$prefix/lib")
+    flags+=(--swift-sdk "$sdk" -Xlinker "-L$prefix/lib")
 fi
-swift build "${flags[@]}"
+swift build "${flags[@]}" --product LinuxSmoke
 bin="$(swift build "${flags[@]}" --show-bin-path)/LinuxSmoke"
-readelf -d "$bin"
+dynamic="$(readelf -d "$bin")"
+printf '%s\n' "$dynamic"
 if [[ "$mode" == musl ]]; then
-    if readelf -l "$bin" | grep -q INTERP || readelf -d "$bin" | grep -q NEEDED; then
+    headers="$(readelf -l "$bin")"
+    if [[ "$headers" == *INTERP* || "$dynamic" == *NEEDED* ]]; then
         echo 'Expected a fully static musl executable' >&2; exit 1
     fi
 else
-    readelf -d "$bin" | grep 'libswiftCore.so'
-    readelf -d "$bin" | grep 'libc.so.6'
+    grep -F '[libswiftCore.so]' <<<"$dynamic"
+    grep -F '[libc.so.6]' <<<"$dynamic"
 fi
 pid=''
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi' EXIT
